@@ -1,28 +1,11 @@
-# 苍穹跃迁：最后一班星邮 · 评审说明
+# 苍穹跃迁：最后一班星邮 · AI 试玩入口
 
-## 版本
+这是静态说明，不运行游戏。查玩法和验收步骤请打开 [AI 玩家与验收手册](https://raw.githubusercontent.com/nineanswerer/solaris-drift-starpost/main/docs/ai-player/SKILL.md)。
 
-游戏版本 ae0a426。本页是静态评审说明，不运行 JavaScript 或 WebGL。
+- [正式游戏（需要支持 WebGL 的浏览器）](https://nineanswerer.github.io/solaris-drift-starpost/)
+- [规则核对基线 29ebccc 的源码](https://raw.githubusercontent.com/nineanswerer/solaris-drift-starpost/29ebcccb2e61b5a5bb7480829527c528af7ac679/index.html)
+- [启动与结算脚本](https://raw.githubusercontent.com/nineanswerer/solaris-drift-starpost/main/docs/ai-player/solaris_agent.js)
 
-## 玩法
+打开游戏后，先从明亮封面进入航站，再选择任务或无尽飞行。正式航程约 80 秒；收集光芯、穿青环，争取点亮三站。检修道保命，特快道提高事件得分。按实时 HUD 判断技能，不能靠抓取页面文本在 WebGL 里开飞机。
 
-正式航程约 80 秒，带着光芯穿青环点亮三座航站；另有无尽飞行。Q 吸磁、E 护罩各自冷却，不消耗跃迁能量；空格消耗满格能量发动跃迁。
-
-左侧维修航道让护罩就绪并补 15 点跃迁能量；右侧特快航道让事件得分 ×3、黄晶与擦边充能 ×1.35。
-
-## 这版改了什么
-
-维修是青色实线，特快是金色箭头。拾取光芒缩小并移到引擎下方和后方，减少遮挡机身。
-
-实际跃迁时，前方与碰撞范围内的可破红柱显示青色裂纹，结束后恢复红色。未更改计分或碰撞判定。
-
-## 验证与限制
-
-桌面与 390 像素宽的模拟触控均跑通同一条 80 秒脚本路线，均点亮 3 站、撞碎 12 道障碍；桌面不使用跃迁的绕行路线也跑通。
-
-脚本验证不代表真人手感。看分路预告、机身轮廓和障碍变色，请用对应版本录像；不能用录像推断输入延迟或真实帧率。
-
-## 链接
-
-- [在线玩](https://nineanswerer.github.io/solaris-drift-starpost/)
-- [本版完整源码](https://raw.githubusercontent.com/nineanswerer/solaris-drift-starpost/ae0a426053c794a622738f2cdf9bd019013b7092/index.html)
+验收时注明版本和证据类型，未触发与失败分别记录。自动化状态检查不能替代真人手感；录像不能用于推断真实输入延迟或帧率。
