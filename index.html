@@ -158,6 +158,7 @@
 #flightImpact{position:fixed;top:40%;left:var(--impact-x,69%);transform:translate(-50%,0);opacity:0;pointer-events:none;z-index:9;display:grid;justify-items:center;gap:3px;padding:5px 9px;border:1px solid #78e8d689;border-radius:6px;background:#091822ea;color:#9cf9e8;font:800 clamp(13px,2.3vw,19px) var(--mono);white-space:nowrap;will-change:opacity,transform}
 #flightImpact small{font-size:10px;color:#e5fdf7;letter-spacing:.08em}
 #flightImpact[data-kind="warpSmash"]{color:#ffe1a1;border-color:#ffdc8799}
+#resultCoaching .retry-aim{display:inline-block;white-space:nowrap;max-width:100%}
 #resultCoaching{border-left:2px solid #94f0e1;padding:5px 8px;margin:8px 0 0;color:#dfefe9;line-height:1.5}
 </style>
 
@@ -1484,8 +1485,9 @@
         });
         const coaching=$('resultCoaching'), target=status.findIndex(v=>v!=='lit');
         const recap='本局擦边 '+nearMiss+' 次 · 跃迁破障 '+stats.shattered+' 根';
-        const next=target<0?'':status[target]==='empty'?'下次先拾黄晶，再穿双环。':status[target]==='aim'?'下次跟着青色指向对准双环；错过还有两次补环。':'下一站 '+STATIONS[target].name+'：留意青环方向提示。';
-        coaching.hidden=!mail;coaching.textContent=mail?recap+(next?'。'+next:'。'):'';
+        const next=target<0?'':status[target]==='empty'?'下次先拾黄晶，再穿双环。':status[target]==='aim'?'对准青环，错过可补两次。':'下一站 '+STATIONS[target].name+'：留意青环方向提示。';
+        coaching.hidden=!mail;coaching.textContent=mail?recap+'。':'';
+        if(mail&&next){if(status[target]==='aim'){const hint=document.createElement('span');hint.className='retry-aim';hint.textContent=next;coaching.append(document.createElement('br'),hint);}else coaching.append(next);}
 
         $('retryBtn').textContent=mail?'再飞这条航线':'再飞一次';
       }
