@@ -152,6 +152,12 @@
 #beaconAssist small{display:block;font-size:.84em;color:#d7e5ed;margin-top:2px}
 #guardBtn.repairPulse{border-color:#a9ffe1;box-shadow:inset 0 0 0 1px #a9ffe1,0 0 14px #62e9b5}
 #resultPips>.unreached{color:#bdcbd4;border-color:#526777;background:#10202c}
+#resultPips>span{display:grid;align-content:center;justify-items:center;gap:2px;min-width:0;padding:6px 2px;line-height:1.2}
+#resultPips>span>span,#resultPips strong{white-space:nowrap}
+#resultPips strong{font-size:11px;font-weight:750}
+#flightImpact{position:fixed;top:40%;left:var(--impact-x,69%);transform:translate(-50%,0);opacity:0;pointer-events:none;z-index:9;display:grid;justify-items:center;gap:3px;padding:5px 9px;border:1px solid #78e8d689;border-radius:6px;background:#091822ea;color:#9cf9e8;font:800 clamp(13px,2.3vw,19px) var(--mono);white-space:nowrap;will-change:opacity,transform}
+#flightImpact small{font-size:10px;color:#e5fdf7;letter-spacing:.08em}
+#flightImpact[data-kind="warpSmash"]{color:#ffe1a1;border-color:#ffdc8799}
 #resultCoaching{border-left:2px solid #94f0e1;padding:5px 8px;margin:8px 0 0;color:#dfefe9;line-height:1.5}
 </style>
 
@@ -161,6 +167,7 @@
   <div id="damageVig" class="damage-vignette"></div>
   <div id="warpVig" class="warp-vignette"></div>
 
+  <div id="flightImpact" aria-hidden="true"><strong></strong><small></small></div>
   <div id="hud" class="fade-panel fade-hidden">
     <div class="flight-line">
       <section class="telemetry score-box" aria-label="得分">
@@ -1471,7 +1478,9 @@
         const status=STATIONS.map((_,i)=>lit[i]?'lit':deliveryAttempts[i].at(-1)?.reason??'unreached');
         Array.from($('resultPips').children).forEach((a,i)=>{
           const v=status[i];a.classList.toggle('lit',v==='lit');a.classList.toggle('missed',v==='empty'||v==='aim');a.classList.toggle('unreached',v==='unreached');
-          a.textContent=STATIONS[i].name+' '+({lit:'已点亮',empty:'错过 · 缺光芯',aim:'错过 · 未对准',unreached:'尚未抵达'}[v]);
+          const name=document.createElement('span'),detail=document.createElement('strong');
+          name.textContent=STATIONS[i].name;detail.textContent=({lit:'已点亮',empty:'缺光芯',aim:'未对准',unreached:'尚未抵达'}[v]);
+          a.replaceChildren(name,detail);
         });
         const coaching=$('resultCoaching'), target=status.findIndex(v=>v!=='lit');
         const recap='本局擦边 '+nearMiss+' 次 · 跃迁破障 '+stats.shattered+' 根';
@@ -2439,10 +2448,10 @@
                   if(dashTimer>0){
                     stats.shattered++;dashTimer+=GAME_BALANCE.skills.warp.extendPerSmash;
                     const points=scoreEvent('warpSmash');
-                    if(!showJuice('warpSmash',{...data,combo})){
+                    if(!showJuice('warpSmash',{...data,combo,points})){
                       shake=Math.max(shake,.34);sfxShatter();burstParticles(e.x,2.2,0,[1.25,.65,.45],26,18);
                     }
-                    showCallout('破障 +'+points,.65);
+                    
                   }else if(guardTime>0&&invulnTimer<=0){
                     guardTime=0;guardRipple=.37;stats.guardBlocks=(stats.guardBlocks||0)+1;
                     invulnTimer=GAME_BALANCE.skills.shield.invulnAfterBreak;
@@ -2470,7 +2479,7 @@
                     e.nearMissed=true;nearMiss++;
                     const points=scoreEvent('nearMiss',1);addWarpEnergy(GAME_BALANCE.energy.nearMiss,true);
                     hitStop=Math.max(hitStop,GAME_BALANCE.nearMiss.hitStopSec);cameraShake=GAME_BALANCE.nearMiss.cameraShake;
-                    if(!showJuice('nearMiss',{...data,combo,pan:e.nearPan,cameraShake}))shake=Math.max(shake,cameraShake);
+                    if(!showJuice('nearMiss',{...data,combo,points,pan:e.nearPan,cameraShake}))shake=Math.max(shake,cameraShake);
                     radio('擦柱 +'+points+' · 跃迁补能',.85);
                   }
                 }
@@ -2598,12 +2607,41 @@
       const jDeg=Math.PI/180;
       let juiceClock=0,jTrailNext=0,jPulseEnd=0,jNextPulse=0;
       const jRings=[],jShards=[];
+      const impactEl=$('flightImpact');let impact=null, lastCrack=-Infinity;
+      const impactFormat=new Intl.NumberFormat('zh-CN');
+      function impactPop(kind,points,pan){
+        if(!Number.isFinite(points)||points<=0)return;
+        const chain=kind==='warpSmash'&&impact?.kind===kind&&juiceClock-impact.born<.44;
+        const count=chain?impact.count+1:1,total=chain?impact.total+points:points;
+        const sign=chain?impact.sign:(pan<0?-1:pan>0?1:player.x>0?-1:1);
+        impact={kind,count,total,sign,born:juiceClock};
+        impactEl.dataset.kind=kind;impactEl.style.setProperty('--impact-x',sign<0?'29%':'71%');
+        impactEl.firstElementChild.textContent='+'+impactFormat.format(total);
+        impactEl.lastElementChild.textContent=kind==='nearMiss'?'擦边 · 补能':(count>1?'连续破障 ×'+count:'跃迁破障');
+        paintImpact();
+      }
+      function paintImpact(){
+        const t=impact?juiceClock-impact.born:Infinity;
+        if(state!=='playing'||t>=.70){if(impactEl.style.opacity!=='0')impactEl.style.opacity='0';return;}
+        impactEl.style.opacity=String(clamp((.70-t)/.24,0,1));
+        impactEl.style.transform='translate(-50%, '+(jReduce.matches?0:-t*17)+'px)';
+      }
+      function warpFragments(x,y,z){
+        const count=jReduce.matches?8:18;
+        for(let i=0;i<count&&particles.length<170;i++){
+          const sign=i%2?1:-1,life=.24+Math.random()*.28;
+          particles.push({x:x+sign*.24,y,z,vx:sign*(10+Math.random()*15),vy:(Math.random()-.42)*8,
+            vz:1+Math.random()*7,life,maxLife:life,size:.20+Math.random()*.24,
+            r:i%3===0?1.22:.30,g:i%3===0?.91:1.10,b:i%3===0?.46:1.24,effect:'warp-frag',angle:Math.random()*Math.PI});
+        }
+      }
       const jReduce=window.matchMedia('(prefers-reduced-motion: reduce)');
       function juReset(){
         Object.assign(JUI,{fov:60,lagX:0,roll:0,rollV:0,yaw:0,yawV:0,engine:1,
           capCam:0,warp:false,warpWas:false,boost:false,snap:0,hasFlash:0,vignette:0,ribbon:0,
           shakeT:0,shakeMax:0,shakeAmp:0,shakePhase:0,finale:0});
         juiceClock=jTrailNext=jPulseEnd=jNextPulse=0;jRings.length=jShards.length=0;
+        impact=null;lastCrack=-Infinity;paintImpact();
       }
       function juSpring(key,target,dt,freq,damping){
         const k=key+'V';const a=(target-JUI[key])*freq*freq-2*damping*freq*JUI[k];
@@ -2632,11 +2670,14 @@
             break;
           case 'nearMiss':
             juShake(.12,.14);JUI.ribbon=.50;
-            juiceNoise({pan:data.pan??clamp((x-player.x)/4,-1,1)});
+            const edgePan=data.pan??clamp((x-player.x)/4,-1,1);
+            juiceNoise({pan:clamp(edgePan*1.6,-1,1)});
+            impactPop(type,data.points,edgePan);
             break;
           case 'warpSmash':
-            juShake(.25,.20);sfxShatter();
-            burstParticles(x,y,z,[.25,.91,1.1],14,12);
+            juShake(.25,.20);
+            if(juiceClock-lastCrack>=.055){sfxShatter();lastCrack=juiceClock;}
+            warpFragments(x,y,z);impactPop(type,data.points,data.pan);
             break;
           case 'shieldBlock':
             juShake(.45,.32);JUI.vignette=.26;
@@ -2664,8 +2705,8 @@
         }
       }
       function juMovingVisuals(dt){
-        if(state==='paused')return;
-        juiceClock+=dt;
+        if(state==='paused'){paintImpact();return;}
+        juiceClock+=dt;paintImpact();
         if(state==='playing'&&juiceClock>=jNextPulse&&juiceClock<jPulseEnd){playTone(146.83,.14,'sine',.025);jNextPulse=juiceClock+.44;}
         const moving=state==='playing',warp=moving&&dashTimer>0,fast=moving&&(boostTimer>0||(mode==='mail'&&expressUntil>world)||speed>=78);
         if(warp&&!JUI.warpWas)JUI.fov=Math.max(JUI.fov,jReduce.matches?69:88);
@@ -3107,6 +3148,11 @@
         for (const p of particles) {
           const k = Math.max(0, p.life / p.maxLife);
           const wpt=flightPoint(world-p.z,p.x,p.y);
+          if(p.effect==='warp-frag'){
+            const s=p.size*(.45+k*.55),dim=.40+k*.60;
+            drawMesh(meshes.box,m4TRS(wpt[0],wpt[1],wpt[2],p.angle+(1-k)*6,p.angle,(1-k)*7,s*1.7,s*.44,s*.50),
+              [p.r*dim,p.g*dim,p.b*dim],[p.r*.32,p.g*.32,p.b*.32],.4,.15);continue;
+          }
           const shard=p.effect==='shard';
           glowBillboards.push({ x: wpt[0], y: wpt[1], z: wpt[2], s: p.size * (0.6 + k * 0.9) * (shard?.78:1), r: p.r, g: p.g, b: p.b, a: k * (shard?.81:.95) });
         }
