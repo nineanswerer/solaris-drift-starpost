@@ -181,13 +181,13 @@
     </div>
     <div id="flightNotice" role="status" aria-live="polite" aria-atomic="true" hidden><span class="notice-symbol" aria-hidden="true"></span><span class="notice-text"></span></div>
     <div id="routeCue" aria-hidden="true"></div>
-    <section id="skillRack" aria-label="共用飞行能量和技能">
+    <section id="skillRack" aria-label="跃迁能量与技能冷却">
       <div id="skillCue" aria-hidden="true"></div>
-      <div class="skill-head"><span>飞行能量 · 三招共用</span><strong id="skillEnergyVal">100%</strong></div>
-      <div id="skillEnergyMeter" class="meter" role="progressbar" aria-label="飞行能量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="dashBar"></span></div>
+      <div class="skill-head"><span>跃迁能量 · 满格按空格</span><strong id="skillEnergyVal">0%</strong></div>
+      <div id="skillEnergyMeter" class="meter" role="progressbar" aria-label="飞行能量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="dashBar"></span></div>
       <div class="skill-grid">
-        <button id="magnetBtn" type="button" title="Q：吸引邻近黄菱，消耗 40%"><strong><span class="skill-symbol" aria-hidden="true">◇</span>吸磁</strong><small><kbd>Q </kbd>40% · 补芯</small></button>
-        <button id="guardBtn" type="button" title="E：短时抵挡一次撞击，消耗 55%"><strong><span class="skill-symbol" aria-hidden="true">⬡</span>护罩</strong><small><kbd>E </kbd>55% · 抵撞</small></button>
+        <button id="magnetBtn" type="button" title="Q：吸引邻近黄菱，独立冷却 7.5 秒"><strong><span class="skill-symbol" aria-hidden="true">◇</span>吸磁</strong><small><kbd>Q </kbd>就绪 · 补芯</small></button>
+        <button id="guardBtn" type="button" title="E：挡一次撞击，独立冷却 11 秒"><strong><span class="skill-symbol" aria-hidden="true">⬡</span>护罩</strong><small><kbd>E </kbd>就绪 · 抵撞</small></button>
         <button id="dashBtn" type="button" title="空格：提速并能撞碎红柱，消耗 100%"><strong><span class="skill-symbol" aria-hidden="true">↗</span>跃迁</strong><small><kbd>空格 </kbd>100% · 破障</small></button>
       </div>
       <button id="dashBtnMobile" type="button" hidden><span id="dashBarMobile"></span></button>
@@ -494,6 +494,7 @@
         uniform vec3 uCamRight, uCamUp, uCamFwd;
         uniform float uTanHalfFov, uAspect, uTime, uAuroraMix;
         uniform vec3 uZenith, uMidSky, uHorizon, uSunColor, uSunDir;
+        uniform float uSunReveal;
 
         float hash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -527,9 +528,9 @@
 
           // Solar disc + Mie scattering glow
           float sunDot = max(dot(rd, normalize(uSunDir)), 0.0001);
-          float haloWide = pow(sunDot, 5.0) * 0.42;
-          float haloTight = pow(sunDot, 42.0) * 0.65;
-          float disc = smoothstep(0.9968, 0.9985, sunDot) * 1.9;
+          float haloWide = pow(sunDot, 5.0) * (0.25+0.20*uSunReveal);
+          float haloTight = pow(sunDot, 42.0) * (0.30+0.47*uSunReveal);
+          float disc = smoothstep(0.9968, 0.9985, sunDot) * 1.9 * uSunReveal;
           sky += uSunColor * (haloWide + haloTight + disc);
 
           // Layered drifting sky clouds
@@ -722,7 +723,7 @@
         return map;
       }
 
-      const skyU = getUniforms(skyProg, ['uCamRight', 'uCamUp', 'uCamFwd', 'uTanHalfFov', 'uAspect', 'uTime', 'uAuroraMix', 'uZenith', 'uMidSky', 'uHorizon', 'uSunColor', 'uSunDir']);
+      const skyU = getUniforms(skyProg, ['uCamRight', 'uCamUp', 'uCamFwd', 'uTanHalfFov', 'uAspect', 'uTime', 'uAuroraMix', 'uZenith', 'uMidSky', 'uHorizon', 'uSunColor', 'uSunDir', 'uSunReveal']);
       const litU = getUniforms(litProg, ['uProj', 'uView', 'uModel', 'uCamPos', 'uColor', 'uEmissive', 'uRoughness', 'uMetallic', 'uAlpha', 'uGridMode', 'uTime', 'uSpeedScroll', 'uSunDir', 'uSunColor', 'uSkyColor', 'uGroundColor', 'uFogColor', 'uAccentColor', 'uFogNear', 'uFogFar']);
       const seaU = getUniforms(seaProg, ['uProj', 'uView', 'uScroll', 'uTime', 'uCamPos', 'uSunDir', 'uSunColor', 'uSeaDeep', 'uSeaCrest', 'uFogColor']);
       const glowU = getUniforms(glowProg, ['uProj', 'uView', 'uMode']);
@@ -968,6 +969,7 @@
       const NIGHT_PALETTE={...BIOMES[0],name:'雾港余晖 · AFTERGLOW',zenith:[.019,.036,.100],midSky:[.11,.125,.27],horizon:[.56,.255,.22],sunDir:[-.44,.115,-.92],sunColor:[.65,.33,.21],fogColor:[.34,.195,.23],skyAmbient:[.26,.30,.43],groundAmbient:[.042,.066,.115],accent:[.48,.65,.89],seaDeep:[.025,.045,.105],seaCrest:[.24,.2,.36]};
 
       function updateBiome(dt) {
+        if(mode==='mail'&&state!=='title'){updateMissionSky();return;}
         const targetIdx = mode==='mail' && state!=='title' ? (world<1650?0:world<3840?1:2) : Math.floor(distance / 950) % BIOMES.length;
         if (targetIdx !== biomeIdx && state === 'playing') {
           biomeIdx = targetIdx;
@@ -993,97 +995,91 @@
       // ============================================================
       // PROCEDURAL WEB AUDIO ENGINE
       // ============================================================
-      let audioCtx = null;
-      let masterGain = null;
-      let windFilter = null;
-      let windGain = null;
-      let muted = safeGet('sd_muted')==='true';
-      const PENTATONIC = [392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0, 987.77, 1174.66];
-
-      function initAudio() {
-        if (audioCtx) {
-          if (audioCtx.state === 'suspended') audioCtx.resume();
-          return;
+      let audioCtx=null,masterGain=null,windFilter=null,windGain=null,juiceWhite=null,juicePink=null;
+      let muted=safeGet('sd_muted')==='true';
+      function juiceBuildNoise(ctx){
+        const samples=ctx.sampleRate*2;
+        juiceWhite=ctx.createBuffer(1,samples,ctx.sampleRate);
+        juicePink=ctx.createBuffer(1,samples,ctx.sampleRate);
+        const w=juiceWhite.getChannelData(0),p=juicePink.getChannelData(0);
+        let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+        // Deterministic noise does not consume the gameplay generator's randomness.
+        let seed=0x932bac1;
+        for(let i=0;i<samples;i++){
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=seed/2147483648-1;w[i]=v;
+          b0=.99886*b0+v*.0555179;b1=.99332*b1+v*.0750759;b2=.969*b2+v*.153852;
+          b3=.8665*b3+v*.3104856;b4=.55*b4+v*.5329522;b5=-.7616*b5-v*.016898;
+          p[i]=(b0+b1+b2+b3+b4+b5+b6+v*.5362)*.105;b6=v*.115926;
         }
-        try {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return;
-          audioCtx = new AC();
-          masterGain = audioCtx.createGain();
-          masterGain.gain.value = muted ? 0 : 0.42;
-          masterGain.connect(audioCtx.destination);
-
-          // Soft ambient wind bed
-          const bufLen = audioCtx.sampleRate * 2;
-          const nBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
-          const data = nBuf.getChannelData(0);
-          let last = 0;
-          for (let i = 0; i < bufLen; i++) {
-            const w = Math.random() * 2 - 1;
-            data[i] = (last + 0.03 * w) / 1.03;
-            last = data[i];
+      }
+      function initAudio(){
+        try{
+          if(!audioCtx){
+            const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+            audioCtx=new AC();masterGain=audioCtx.createGain();
+            masterGain.gain.value=muted?0:.42;masterGain.connect(audioCtx.destination);
+            juiceBuildNoise(audioCtx);
+            windFilter=audioCtx.createBiquadFilter();windFilter.type='lowpass';windFilter.frequency.value=180;windFilter.Q.value=.58;
+            windGain=audioCtx.createGain();windGain.gain.value=.008;
+            const bed=audioCtx.createBufferSource();bed.buffer=juicePink;bed.loop=true;
+            const motor=audioCtx.createOscillator(),motorMix=audioCtx.createGain();
+            motor.type='sawtooth';motor.frequency.value=53;motorMix.gain.value=.085;
+            motor.connect(motorMix);motorMix.connect(windFilter);bed.connect(windFilter);
+            windFilter.connect(windGain);windGain.connect(masterGain);bed.start();motor.start();
           }
-          const src = audioCtx.createBufferSource();
-          src.buffer = nBuf;
-          src.loop = true;
-          windFilter = audioCtx.createBiquadFilter();
-          windFilter.type = 'bandpass';
-          windFilter.frequency.value = 340;
-          windFilter.Q.value = 0.7;
-          windGain = audioCtx.createGain();
-          windGain.gain.value = 0.06;
-          src.connect(windFilter);
-          windFilter.connect(windGain);
-          windGain.connect(masterGain);
-          src.start();
-        } catch {}
+          // Called from real start, retry and sound controls; never from the load path.
+          const resumed=audioCtx.resume();if(resumed?.catch)resumed.catch(()=>{});
+        }catch{}
       }
-
-      function setMuted(m) {
-        muted = m; safeSet('sd_muted',m);muteBtn.setAttribute('aria-pressed',String(m));
-        icoSoundOn.classList.toggle('hidden', muted);
-        icoSoundOff.classList.toggle('hidden', !muted);
-        if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, audioCtx.currentTime, 0.04);
+      function setMuted(m){
+        muted=m;safeSet('sd_muted',m);muteBtn.setAttribute('aria-pressed',String(m));
+        icoSoundOn.classList.toggle('hidden',muted);icoSoundOff.classList.toggle('hidden',!muted);
+        if(masterGain&&audioCtx)masterGain.gain.setTargetAtTime(muted?0:.42,audioCtx.currentTime,.04);
       }
-
-      function playTone(freq, dur, type = 'sine', vol = 0.14, slideTo = null) {
-        if (!audioCtx || muted) return;
-        const now = audioCtx.currentTime;
-        const osc = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(vol, now + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        osc.connect(g);
-        g.connect(masterGain);
-        osc.start(now);
-        osc.stop(now + dur + 0.03);
+      function playTone(freq,dur,type='sine',vol=.14,slideTo=null,delay=0){
+        if(!audioCtx||!masterGain||muted)return;
+        const t=audioCtx.currentTime+delay,osc=audioCtx.createOscillator(),g=audioCtx.createGain();
+        osc.type=type;osc.frequency.setValueAtTime(freq,t);
+        if(slideTo)osc.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+        const attack=Math.min(.015,dur*.22);
+        g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+attack);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+        osc.connect(g);g.connect(masterGain);osc.start(t);osc.stop(t+dur+.012);
       }
-
-      function sfxPrism(comboIdx) {
-        const f = PENTATONIC[comboIdx % PENTATONIC.length];
-        playTone(f, 0.42, 'triangle', 0.13);
-        playTone(f * 2, 0.25, 'sine', 0.05);
+      const juiceCrushCurve=Float32Array.from({length:129},(_,i)=>Math.tanh((i-64)/40)/Math.tanh(1.6));
+      function juiceNoise({kind='white',duration=.16,start=2200,end=450,q=5.8,volume=.2,pan=0,crunch=false}={}){
+        if(!audioCtx||!masterGain||muted||!juiceWhite)return;
+        const t=audioCtx.currentTime,src=audioCtx.createBufferSource(),bp=audioCtx.createBiquadFilter(),g=audioCtx.createGain();
+        src.buffer=kind==='pink'?juicePink:juiceWhite;
+        bp.type='bandpass';bp.Q.value=q;bp.frequency.setValueAtTime(start,t);bp.frequency.exponentialRampToValueAtTime(end,t+duration);
+        g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(volume,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+        src.connect(bp);let tail=bp;
+        if(crunch){const shaper=audioCtx.createWaveShaper();shaper.curve=juiceCrushCurve;shaper.oversample='2x';tail.connect(shaper);tail=shaper;}
+        tail.connect(g);
+        if(typeof audioCtx.createStereoPanner==='function'){
+          const stereo=audioCtx.createStereoPanner();stereo.pan.value=clamp(pan,-1,1);g.connect(stereo);stereo.connect(masterGain);
+        }else g.connect(masterGain);
+        src.start(t,.276,duration+.009);src.stop(t+duration+.012);
       }
-      function sfxGate() {
-        playTone(220, 0.55, 'sawtooth', 0.06, 660);
-        playTone(587.33, 0.55, 'triangle', 0.11, 880);
-        playTone(880, 0.48, 'sine', 0.09);
+      function sfxPrism(comboIdx){
+        const f=440*Math.pow(1.06,Math.min(Math.max(0,comboIdx||0),12));
+        playTone(f,.17,'sine',.15);playTone(f*1.5,.25,'triangle',.11,null,.047);
       }
-      function sfxDash() {
-        playTone(130, 0.36, 'sawtooth', 0.1, 460);
-        playTone(520, 0.32, 'sine', 0.08, 1040);
+      function sfxGate(){
+        playTone(287,.32,'triangle',.09,435);playTone(587.33,.44,'sine',.095,880,.04);
       }
-      function sfxShatter() {
-        playTone(180, 0.26, 'square', 0.09, 65);
-        playTone(620, 0.22, 'triangle', 0.11, 240);
+      function sfxDash(){playTone(125,.34,'sawtooth',.072,410);playTone(520,.32,'sine',.10,1040);}
+      function sfxShatter(){
+        playTone(140,.24,'sine',.20,38);
+        juiceNoise({kind:'pink',duration:.125,start:1450,end:360,q:1.5,volume:.26,crunch:true});
       }
-      function sfxHit() {
-        playTone(145, 0.38, 'sawtooth', 0.16, 42);
-        playTone(92, 0.42, 'triangle', 0.18, 36);
+      function sfxHit(){
+        playTone(110,.32,'triangle',.14,38);
+        juiceNoise({kind:'pink',duration:.18,start:800,end:125,q:1,volume:.17});
+      }
+      function juRingChord(){
+        playTone(523.251,1.6,'triangle',.112);
+        playTone(659.255,1.64,'triangle',.089,null,.025);
+        playTone(783.991,1.76,'triangle',.074,null,.046);
       }
 
       // ============================================================
@@ -1104,11 +1100,38 @@
       let invulnTimer = 0;
             // A fixed, replayable flight plan. Distances are in engine units; the log
       // uses the same .42 conversion as the original instrument.
-      const END = 5940, STATIONS = [
-        { name:'雾港', base:750, lanes:[-4.6,3.8,-2.7], code:'01' },
-        { name:'潮汐台', base:2420, lanes:[4.8,-2.8,4.5], code:'02' },
-        { name:'晨星港', base:4440, lanes:[-3.8,4.8,-4.0], code:'03' }
-      ], FORKS=[1600,3500], PICKS=[0,185,385];
+      // Flight schedule uses a paused gameplay clock, independent of boost/repair effects.
+      const MISSION_PHASES = [
+        {id:1,name:'暮金峡谷',startSec:0,endSec:26,baseSpeed:260,endSpeed:295,spawnInterval:[2.1,1.5],minGapRatio:2.5,splitLaneEnabled:false,sky:{zenith:'#0B1026',horizon:'#3A2449',fog:'#231934',sunIntensity:.35}},
+        {id:2,name:'双生航道',startSec:26,endSec:54,baseSpeed:295,endSpeed:340,spawnInterval:[1.5,1.1],minGapRatio:1.9,splitLaneEnabled:true,sky:{zenith:'#1D3557',horizon:'#C86D51',fog:'#7A4848',sunIntensity:.85}},
+        {id:3,name:'破晓绝唱',startSec:54,endSec:80,baseSpeed:340,endSpeed:400,spawnInterval:[1.1,.82],minGapRatio:1.55,splitLaneEnabled:true,finalWarpCorridorAt:73,sky:{zenith:'#3A7CA5',horizon:'#FFD166',fog:'#F2B880',sunIntensity:1.30}}
+      ];
+      const SKY_FRAMES=[
+        {p:0,z:'#0B1026',h:'#3A2449',f:'#231934',s:.35},
+        {p:.33,z:'#121C3A',h:'#6B354B',f:'#3D243C',s:.55},
+        {p:.68,z:'#1D3557',h:'#C86D51',f:'#7A4848',s:.85},
+        {p:1,z:'#3A7CA5',h:'#FFD166',f:'#F2B880',s:1.30}
+      ];
+      const colorOf=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+      const SKY_RGB=SKY_FRAMES.map(k=>({...k,z:colorOf(k.z),h:colorOf(k.h),f:colorOf(k.f)}));
+      const phaseFor=t=>MISSION_PHASES[t<26?0:t<54?1:2];
+      const missionInterval=t=>Math.max(.82,2.1-.016*t);
+      function missionOdometer(t){
+        let d=0;
+        for(const p of MISSION_PHASES){
+          const span=p.endSec-p.startSec,k=Math.min(span,Math.max(0,t-p.startSec));
+          d+=(p.baseSpeed*k+(p.endSpeed-p.baseSpeed)*k*k/(2*span))/4.4;
+        }
+        return d+Math.max(0,t-80)*400/4.4;
+      }
+      const END=missionOdometer(80), STATIONS=[
+        {name:'暮金峡谷',sec:23,lanes:[3.45,0,-2.85],code:'01'},
+        {name:'双生航道',sec:51,lanes:[.2,-2.8,3.15],code:'02'},
+        {name:'破晓绝唱',sec:77,lanes:[0,-2.35,2.45],code:'03'}
+      ].map(s=>({...s,base:missionOdometer(s.sec),attempts:[0,2.2,4.4].map(d=>missionOdometer(s.sec+d))}));
+      const FORK_SEC=[31.9,65.9],FORK_END=[44,72.9], FORKS=FORK_SEC.map(missionOdometer);
+      const FINAL_RESCUE=81.75,FINAL_LEAD=77.05;
+      let missionGraceUntil=0,missionClearUntil=0,missionSurge=0,missionSurgeKmh=0,missionCharged=false,missionFinalePlayed=false,missionOvertime=false;
       let mode='mail', world=0, route=[], cursor=0, lit=[], missed=[], forks=[], cargo=1,
           flightTime=0, nearMiss=0, expressUntil=0, repairUntil=0, docked=false, receipt='', receiptUntil=0,
           nextHud=0, cleanHits=0, stats={};
@@ -1117,57 +1140,177 @@
       function safeSet(k,v){try{localStorage.setItem(k,String(v))}catch{}}
       function record(which){return Math.max(0,Number(safeGet('sd_m5_'+which))||0)}
       function startPlan() {
-        world=0; cursor=0; flightTime=0; nearMiss=0; expressUntil=0; repairUntil=0; docked=false;
-        receipt=''; receiptUntil=0; nextHud=0; cleanHits=0; cargo=1;
+        world=0;cursor=0;flightTime=0;nearMiss=0;expressUntil=0;repairUntil=0;docked=false;
+        receipt='';receiptUntil=0;nextHud=0;cleanHits=0;cargo=1;
         lit=[false,false,false];missed=[false,false,false];forks=['','',''];
-        stats={passed:0, shattered:0, hit:0, choices:[]};
+        stats={passed:0,shattered:0,hit:0,choices:[]};
+        missionGraceUntil=missionClearUntil=missionSurge=missionSurgeKmh=0;
+        missionCharged=missionFinalePlayed=missionOvertime=false;
         route=[];
-        const add=(at,type,x,extra={})=>route.push({at,type,x,...extra});
-        const gems=(at,x,n=3,gap=12,condition=null)=>{for(let j=0;j<n;j++)add(at+j*gap,'prism',x,{condition})};
-        const spike=(at,x,s=1.05,condition=null)=>add(at,'obelisk',x,{scale:s,condition});
-        const lane=[-4.8,0,4.8];
-        function slalom(start,n,phase){
-          const path=[0,1,2,1,0,2,1,0,1,2];
-          for(let i=0;i<n;i++){
-            const at=start+i*118, safe=path[(i+phase)%path.length];
-            for(let j=0;j<3;j++) if(j===safe)gems(at-20,lane[j],2);else if((i+j)%4!==0)spike(at,lane[j],1+((j+i)%3)*.11);
+        if(mode!=='mail')return;
+        const add=(sec,type,x,extra={})=>route.push({sec,at:missionOdometer(sec),type,x,...extra});
+        const gems=(sec,x,n=3,gap=.19,condition=null)=>{for(let j=0;j<n;j++)add(sec+j*gap,'prism',x,{condition})};
+        const isAid=(branch,path)=>({branch,path});
+        const row=(sec,safe,cols,extra={})=>{
+          for(const col of cols){
+            const [dx,radius=.9,motion=0]=Array.isArray(col)?col:[col];
+            const x=clamp(safe+dx,-7.15,7.15);
+            add(sec,extra.wall?'red-wall':'obelisk',x,{safe,radius,motion,scale:extra.wall?1.55:1.08,...extra});
           }
+        };
+        const guide=(sec,x)=>add(sec,'gap-guide',x);
+        const series=[0,1,-.9,1.5,-1.4,2.45,-2.3,1.7,0,-2.1,2.3];
+        const filler=(start,end,steps,offset=0)=>{
+          for(let j=0,t=start;t<=end+1e-6;j++,t+=steps?steps(t):missionInterval(t)){
+            const safe=series[(j+offset)%series.length],side=j%2===0?-1:1;
+            row(t,safe,j%3===0?[[-4.8,.9],[4.8,1.05]]:[[side*4.1,.95],[side*-5.25,.91]]);
+            gems(t-.30,safe,j%2?3:2,.16);
+          }
+        };
+        const walls=(t,safe,normalGap,asym=false)=>{
+          const lo=safe-normalGap*.5,hi=safe+normalGap*.5;
+          const blocks=[];
+          const groups=[[-7.15,lo],[hi,7.15]];
+          // Aim for <=70% occupied across the 14.4-wide deck. The explicit
+          // gap is centered over the line of crystals and is never a fake gap.
+          for(const [l,r] of groups){
+            const span=r-l;if(span<.80)continue;
+            const inner=Math.min(span,asym?4.2:4.6),near=l<safe?r-inner:l;
+            const n=Math.max(1,Math.ceil(inner/1.25)),unit=inner/n;
+            for(let j=0;j<n;j++)blocks.push([near+(j+.5)*unit-safe,unit/2-.018]);
+          }
+          row(t,safe,blocks,{wall:true});
+          guide(t-.28,safe);gems(t-.24,safe,2,.12);
+        };
+        gems(.75,0,12,.29);gems(4.7,.25,5,.26);
+        row(5.75,0,[[-6.45,.78],[6.45,.78]]);
+        for(let i=0;i<7;i++){
+          const t=6.65+i*1.8,side=i%2?-1:1;
+          if(i===3){row(t,0,[[1.94,.9]],{nearLesson:true});gems(t-.63,0,5,.16);continue;}
+          const x=series[i+1]*.7;row(t,x,i%2?[[side*4.7,.96]]:[[-4.9,.87],[4.9,.87]]);gems(t-.27,x,2,.18);
         }
-        gems(88,0,5,15); gems(210,-2.8,3,14);gems(297,-4.8,2);spike(305,1.1);gems(390,0,3);spike(405,-4.5);spike(491,4.8);gems(485,-2.8);
-        for(let s=0;s<3;s++){
-          const st=STATIONS[s];
-          add(st.base-190,'tower',-14,{station:s}); 
+        filler(18.8,21.4,null,4);gems(20.4,3.45,7,.23);
+        for(let i=0;i<STATIONS.length;i++){
+          const st=STATIONS[i],t=st.sec;
+          add(t-(i===2?5.45:3.5),'tower',i===1?-13.5:13.5,{station:i});
           for(let j=0;j<3;j++){
-            const at=st.base+PICKS[j], x=st.lanes[j];
-            gems(at-76,x,3,14);add(at,'relay',x,{station:s,attempt:j});
+            const sec=t+j*2.2,x=st.lanes[j];
+            gems(sec-.63,x,3,.15);
+            add(sec,'relay',x,{station:i,attempt:j});
           }
-          add(st.base+394,'deadline',0,{station:s});
-          add(st.base+442,'tower',14,{station:s});
+          add(t+4.67,'deadline',0,{station:i});
         }
-        slalom(1270,2,0);slalom(3020,3,4);slalom(5000,5,6);
-        for(let i=0;i<FORKS.length;i++){
-          const f=FORKS[i];add(f,'fork',0,{branch:i});
-          // Spawn downstream only after the choice is known. The aid corridor
-          // stays clear; the express route gets a readable, higher-stakes weave.
-          for(let j=0;j<3;j++){
-            const at=f+305+j*115, x=[4.6,0,-4.6][j];
-            gems(at-24,x,3,12,{branch:i,path:'express'});
-            spike(at, x===0?-4.6:0,1.18,{branch:i,path:'express'});
-            gems(at,-4.6,2,12,{branch:i,path:'repair'});
-            gems(at,0,2,12,{branch:i,path:'main'});
-            if(j!==0)spike(at,4.7,1,{branch:i,path:'main'});
+        function junction(index,baseCount,expressCount){
+          const f=FORK_SEC[index],end=FORK_END[index];add(f,'fork',0,{branch:index});
+          for(let t=f-2.55;t<end-.24;t+=.42)for(const side of [-1,1])add(t,'junction-line',side*4.6,{side,branch:index});
+          for(const [path,n] of [['repair',baseCount],['main',baseCount+1],['express',expressCount]]){
+            const condition=isAid(index,path),anchor=path==='repair'?-4.45:path==='express'?4.45:0;
+            for(let j=0;j<n;j++){
+              const padding=index===0?1.12:.83;
+              const t=f+padding+j*(end-f-padding-.55)/Math.max(1,n-1);
+              const varX=(j%3-1)*(path==='express'?.95:.56),safe=anchor+varX;
+              const side=safe>=0?-1:1,move=path==='express'&&j%2===0?.35:0;
+              const cols=path==='repair'?[[side*4.0,.80]]:
+                j%3===2?[[side*2.9,.86,move],[side*5.0,.82],[side*7.0,.83]]:
+                [[side*3.1,.90,move],[side*5.7,.84]];
+              // Staggered triangle uses a neighboring time slice rather than
+              // stacking hidden blockers in the guaranteed safe corridor.
+              row(t,safe,cols,{condition});
+              gems(t-.50,safe,path==='express'?5:3,.11,condition);
+              if(j%3===2&&path==='express')row(t+.36,safe,[[side*4.4,.80,.25]],{condition});
+            }
           }
         }
-        // Dawn approach: taxi lights fan back to the runway center.
-        gems(5670,-2.4,2);gems(5740,-1,2);gems(5815,0,3);add(END,'dock',0);
+        junction(0,5,7);
+        filler(44.1,45.5,()=>1.1,3);
+        walls(46.43,-.6,3.24,true);
+        filler(47.65,49.9,()=>1.1,6);
+        filler(54,64.10,()=>.94,4);
+        junction(1,4,6);
+        // Center is a breakable corridor, edges are real escape lanes.
+        // Four rows within ~1.65 s make one timed warp useful, not mandatory.
+        add(73,'mission-charge',0);
+        gems(73.13,0,4,.15);
+        for(let j=0;j<4;j++){
+          const t=74.25+j*.55,mainGap=4.65;
+          const blocks=[];
+          for(let k=0;k<6;k++){
+            const x=-3.2+k*1.04;
+            blocks.push([x-mainGap,.52]);
+          }
+          blocks.push([-5.95-mainGap,.86]);
+          row(t,mainGap,blocks,{wall:true,finalWall:true});
+          guide(t-.24,4.65);
+        }
+        // Recovery approach: all of the last beacon alternatives are safely
+        // reachable after the final row and the two late alternatives remain clear.
+        for(let dots=0;dots<10;dots++)add(77.16+dots*.27,'finale-light',0,{beacon:dots%3});
+        add(80,'dock',0);
         route.sort((a,b)=>a.at-b.at);
       }
       function feedPlan(){
         while(cursor<route.length && route[cursor].at<=world+240){
-          const p=route[cursor++];if(p.condition && forks[p.condition.branch]!==p.condition.path) continue;
-          if(p.type==='relay' && lit[p.station])continue;
-          entities.push({...p,y:p.type==='prism'?1.5:2.25,z:world-p.at,rot:0,hit:false});
+          const p=route[cursor];
+          // A fork must be resolved before its downstream objects are committed.
+          if(p.condition&&!forks[p.condition.branch])break;
+          cursor++;
+          if(p.condition&&forks[p.condition.branch]!==p.condition.path)continue;
+          if(p.type==='relay'&&lit[p.station])continue;
+          if((p.type==='obelisk'||p.type==='red-wall')&&p.at<=missionClearUntil)continue;
+          entities.push({...p,homeX:p.x,y:p.type==='prism'?1.5:p.type==='obelisk'||p.type==='red-wall'?0:2.25,z:missionApproachDepth(world-p.at),rot:0,hit:false});
         }
+      }
+      function missionBaseSpeed(){
+        const p=phaseFor(flightTime),u=clamp((flightTime-p.startSec)/(p.endSec-p.startSec),0,1);
+        if(repairUntil>world)return 265/4.4;
+        const base=lerp(p.baseSpeed,p.endSpeed,u);
+        return (Math.max(base,missionSurge>flightTime?missionSurgeKmh:0)+(expressUntil>world?28:0))/4.4;
+      }
+      function missionRingLit(e){
+        if(mode!=='mail')return;
+        missionGraceUntil=Math.max(missionGraceUntil,flightTime+1.8);
+        missionClearUntil=Math.max(missionClearUntil,world+40/.42,missionOdometer(missionGraceUntil));
+        if(e.station===0){missionSurgeKmh=295;missionSurge=Math.max(missionSurge,flightTime+2); }
+        if(e.station===1){missionSurgeKmh=340;missionSurge=Math.max(missionSurge,flightTime+1.4); }
+        for(const p of entities)if((p.type==='obelisk'||p.type==='red-wall')&&!p.hit&&p.at>world&&p.at<=missionClearUntil){
+          p.hit=true;
+          if(typeof juiceEvent==='function')juiceEvent('pillarCleared',{x:p.x,y:2,z:p.z,at:p.at});
+          else burstParticles(p.x,2,p.z,[.95,.72,.33],6,6);
+        }
+      }
+      function missionTick(){
+        if(flightTime>=73&&!missionCharged){
+          missionCharged=true;
+          if(typeof fillWarpEnergy==='function')fillWarpEnergy();else dashEnergy=1;
+          postNotice('冲刺走廊 · 跃迁已充满：空格破障，或沿右侧光带绕行','info',4,3.65);
+        }
+        if(flightTime>=FINAL_LEAD&&!missionFinalePlayed){
+          missionFinalePlayed=true;
+          if(typeof juiceEvent==='function')juiceEvent('finale',{at:world,lit:lit.slice()});
+        }
+        if(flightTime>=80&&!docked){
+          if(!lit[2]&&cargo&&flightTime<FINAL_RESCUE){
+            if(!missionOvertime){missionOvertime=true;postNotice('终站补环开放 · 这一圈投递后即结算','info',4,1.7);}
+          }else{
+            docked=true;bell([[440,0],[554,.15],[659,.30],[880,.5]]);triggerGameOver();
+          }
+        }
+      }
+      function updateMissionSky(){
+        const p=clamp(flightTime/80,0,1);
+        const i=p<=.33?0:p<=.68?1:2,a=SKY_RGB[i],b=SKY_RGB[i+1],u=(p-a.p)/(b.p-a.p);
+        const q=phaseFor(flightTime);
+        if(biomeIdx!==q.id-1||biomePill.textContent!==q.name){biomeIdx=q.id-1;biomePill.textContent=q.name;}
+        curBiome.zenith=lerp3(a.z,b.z,u);curBiome.horizon=lerp3(a.h,b.h,u);
+        curBiome.fogColor=lerp3(a.f,b.f,u);curBiome.midSky=lerp3(curBiome.horizon,curBiome.zenith,.64);
+        const sun=lerp(a.s,b.s,u),rise=clamp((p-.70)/.30,0,1);
+        curBiome.sunColor=[sun,sun*.78,sun*.54];curBiome.sunDir=v3Norm([.12,lerp(-.064,.26,rise),-.96]);
+        curBiome.skyAmbient=lerp3([.19,.24,.38],[.57,.65,.77],p);
+        curBiome.groundAmbient=lerp3([.059,.040,.085],[.47,.29,.23],p);
+        curBiome.accent=lerp3([.50,.69,.94],[1,.73,.43],p);
+        curBiome.seaDeep=lerp3([.04,.042,.095],[.41,.29,.29],p);
+        curBiome.seaCrest=lerp3([.16,.17,.32],[.85,.66,.51],p);
+        curBiome.aurora=Math.sin(Math.PI*p)*.49;
       }
       let bendNoted=false,endlessBendNoted=-1;
       // Shared course coordinate. Progress s is the same scheduler odometer.
@@ -1205,9 +1348,17 @@
         const u=(s-BEND_BEGIN)/(BEND_END-BEND_BEGIN);
         return BEND_SHIFT/(BEND_END-BEND_BEGIN)*30*u*u*(1-u)*(1-u);
       }
+      // Warp and branch pace stretch nearby approach depth, not the mission clock.
+      function missionApproachDepth(z){
+        if(mode!=='mail'||state==='title')return z;
+        const p=phaseFor(flightTime),u=clamp((flightTime-p.startSec)/(p.endSec-p.startSec),0,1);
+        const base=lerp(p.baseSpeed,p.endSpeed,u)/4.4,ratio=clamp(speed/base,.62,1.55);
+        const r=clamp(1-Math.abs(z)/56,0,1),w=r*r*(3-2*r);
+        return z*(1+(ratio-1)*w);
+      }
       function flightPoint(s,lane,y,origin=courseS(world)){
         const t=slopeS(s),n=1/Math.sqrt(1+t*t);
-        return [courseS(s)-origin+lane*n,y,world-s+lane*t*n];
+        return [courseS(s)-origin+lane*n,y,missionApproachDepth(world-s)+lane*t*n];
       }
       function sectionYaw(s){return -Math.atan(slopeS(s));}
       function hasBend(v=world){return state!=='title'&&(mode==='endless'||(v<BEND_END+26&&v+239>BEND_BEGIN));}
@@ -1224,9 +1375,12 @@
         if(dx>2.55||lit[e.station])return;
         if(!cargo){radio('空舱：沿金菱补芯，再试下一组双环');return;}
         applyResonance(e);creditNaturallyUsedRing();lit[e.station]=true; cargo=0;
-        recordTraining('airbrake');if(lit.filter(Boolean).length>=2)recordTraining('sidestep'); score+=900; combo+=2; maxCombo=Math.max(maxCombo,combo);comboTimer=3.4;
-        bell([[440,0],[659,.13],[880,.25]]);shake=Math.max(shake,.13);
-        burstParticles(e.x,2.35,0,[.24,1.14,.90],32,12);
+        recordTraining('airbrake');if(lit.filter(Boolean).length>=2)recordTraining('sidestep');
+        scoreEvent('ringPass',3);addWarpEnergy(GAME_BALANCE.energy.ringPass);
+        if(!showJuice('ringPass',{x:e.x,y:2.35,z:e.z,at:e.at??world,combo,station:e.station})){
+          bell([[440,0],[659,.13],[880,.25]]);shake=Math.max(shake,.13);burstParticles(e.x,2.35,0,[.24,1.14,.90],32,12);
+        }
+        if(typeof missionRingLit==='function')missionRingLit(e);
         showCallout(STATIONS[e.station].name+' 已点亮',1.5);
         radio(['雾港收到。第一班船可以出发了。','潮汐台收到。海面上看得见航标了。','晨星港收到。我们在码头等你。'][e.station],3.5);
         for(const a of entities)if(a.type==='relay'&&a.station===e.station&&a!==e)a.spent=true;
@@ -1235,11 +1389,17 @@
         const v=player.x < -2.2 ? 'repair' : player.x > 2.2 ? 'express':'main';
         forks[e.branch]=v;stats.choices.push(v);if(v!=='main')recordTraining('stabilize');
         if(v==='repair'){
-          shields=Math.min(3,shields+1);dashEnergy=1;cargo=1;repairUntil=world+600;updateShieldUI();
-          showCallout('检修支线',1.2);radio('护盾修复一格，光芯已装载。前方为慢速航段。',3.1);bell([[392,0],[523,.16]]);
-        } else if(v==='express'){
-          expressUntil=world+600;showCallout('特快支线',1.2);radio('特快轨已接入：接下来金菱得分 ×3，注意折线。',3.1);bell([[524,0],[784,.09],[1047,.18]]);
-        } else{radio('保持原航线：未切入支线');}
+          expressUntil=0;repairUntil=missionOdometer(FORK_END[e.branch]);
+          shields=Math.min(3,shields+1);cargo=1;updateShieldUI();
+          if(typeof resetShieldCooldown==='function')resetShieldCooldown();
+          if(typeof addWarpEnergy==='function')addWarpEnergy(15,false);else dashEnergy=Math.min(1,dashEnergy+.15);
+          showCallout('＋ 维修 · 护罩就绪',1.2);
+          radio('维修已接入：护罩 CD 重置，跃迁 +15%。缓行 265 km/h。',3.1);bell([[392,0],[523,.16]]);
+        }else if(v==='express'){
+          repairUntil=0;expressUntil=missionOdometer(FORK_END[e.branch]);
+          showCallout('ϟ 提速三倍航道',1.2);
+          radio('特快已接入：事件得分 ×3，拾取／擦边充能 ×1.35。',3.1);bell([[524,0],[784,.09],[1047,.18]]);
+        }else{expressUntil=repairUntil=0;radio('保持中线，沿中间航道继续。');}
       }
       function updateFlightHUD(force=false){
         if(!force && flightTime<nextHud)return;nextHud=flightTime+.1;
@@ -1258,17 +1418,19 @@
         if(!mail){$('objectiveDistance').textContent=Math.floor(distance)+' m';$('routeCue').textContent=flightTime<6?'穿金环加速；拾金菱攒能量':'';paintNotice();return}
         const next=STATIONS.findIndex((s,i)=>!lit[i]&&!missed[i]);
         let target=next>=0?STATIONS[next].name:'归港',dist=next>=0?STATIONS[next].base:END;
-        if(next>=0 && world>=dist)dist=STATIONS[next].base+(PICKS.find(v=>STATIONS[next].base+v>=world)??385);
+        if(next>=0&&world>=dist)dist=STATIONS[next].attempts.find(v=>v>=world)??STATIONS[next].attempts[2];
         const fork=FORKS.find((v,i)=>!forks[i]&&v-world>=0&&v-world<270);
         $('objectiveDistance').textContent=target+' · '+Math.max(0,Math.round((dist-world)*.42))+' m';
-        const close=next>=0?STATIONS[next].base-world:Infinity;
+        const close=next>=0?dist-world:Infinity;
         let cue='';
-        if (fork!=null) cue='← 左边检修护盾　｜　右边提速多得分 →';
+        if(missionOvertime)cue='终站最后一个补环 · 对准青环投递';
+        else if(flightTime>=73&&flightTime<77)cue='跃迁破障，或沿右侧光带绕行';
+        else if (fork!=null) cue='左 ＋ 维修：护罩就绪、跃迁 +15%  ｜  右 ϟ 特快：得分 ×3';
         else if(receiptUntil>flightTime)cue=receipt;
         else if(flightTime<5)cue='前往雾港：穿过青色双环送光芯。';
         else if(next>=0&&close<310)cue=cargo?'对准青色双环飞过去，不用按键。':'空舱：先拾黄色晶体，再穿青环。';
         else if(expressUntil>world)cue='特快区　金菱 ×3 · 红柱可用冲刺撞碎';
-        else if(repairUntil>world)cue='检修区　速度降低 · 备战下一航站';
+        else if(repairUntil>world)cue='检修航道：缓行 265 km/h · 备战下一站';
         else if(next<0)cue='前方为晨光跑道，保持航向归港。';
         else cue='下一站：'+target+'　｜　收集金菱，避开红柱。';
         $('routeCue').textContent=cue;paintNotice();
@@ -1287,8 +1449,50 @@
       let speed = 56;
       let targetSpeed = 56;
       let boostTimer = 0;
-      let dashEnergy = 1.0;
-      const MAGNET_COST=.40, GUARD_COST=.55, MAGNET_SPAN=1.65, GUARD_SPAN=1.10;
+      const GAME_BALANCE = {
+        skills: {
+          magnet:{cd:7.5,duration:3.0,radiusMultiplier:2.8,energyPerShard:5},
+          shield:{cd:11.0,duration:2.5,invulnAfterBreak:0.4,energyOnBlock:10},
+          warp:{cost:100,duration:1.6,speedMultiplier:1.45,extendPerSmash:0.15},
+          inputBuffer:0.25
+        },
+        energy:{max:100,passivePerSec:2.2,shard:4,nearMiss:14,ringPass:35,boostLaneMultiplier:1.35},
+        nearMiss:{marginRatio:1.35,hitStopSec:0.045,cameraShake:0.18},
+        combo:{baseTimeout:4.2,timeoutDecayPerCombo:0.12,minTimeout:2.6,stepSize:3,multiplierStep:0.5,maxMultiplier:8.0},
+        score:{shard:100,nearMiss:250,warpSmash:400,ringPass:1200,boostLaneMultiplier:3.0}
+      };
+      // Circular cross-section of the horizontal collision footprint; visuals stay separate.
+      const PLAYER_HIT_RADIUS=.62, PILLAR_HIT_RADIUS=.90, MAGNET_BASE_RADIUS=4.65;
+      const MAGNET_SPAN=GAME_BALANCE.skills.magnet.duration, GUARD_SPAN=GAME_BALANCE.skills.shield.duration;
+      let dashEnergy=0, hitStop=0, cameraShake=0;
+      const skillReadyAt=Object.create(null);
+      const isBoostLane=()=>mode==='mail'&&expressUntil>world;
+      function addWarpEnergy(points,boostEligible=false){
+        const factor=boostEligible&&isBoostLane()?GAME_BALANCE.energy.boostLaneMultiplier:1;
+        dashEnergy=clamp(dashEnergy+points*factor/GAME_BALANCE.energy.max,0,1);
+        return dashEnergy;
+      }
+      function fillWarpEnergy(){dashEnergy=1;updateSkillHud();}
+      function resetShieldCooldown(){skillReadyAt.guard=0;updateSkillHud();}
+      function comboMultiplier(n=combo){
+        const c=GAME_BALANCE.combo;
+        return Math.min(c.maxMultiplier,1+Math.floor(n/c.stepSize)*c.multiplierStep);
+      }
+      function comboTimeout(n=combo){const c=GAME_BALANCE.combo;return Math.max(c.minTimeout,c.baseTimeout-c.timeoutDecayPerCombo*n);}
+      function enterCombo(n=1){combo+=n;maxCombo=Math.max(maxCombo,combo);comboTimer=comboTimeout();}
+      function scoreEvent(kind,n=0){
+        if(n)enterCombo(n);
+        const points=GAME_BALANCE.score[kind]*comboMultiplier()*(isBoostLane()?GAME_BALANCE.score.boostLaneMultiplier:1);
+        score+=points;return points;
+      }
+      function pillarRadius(e){return Number.isFinite(e.radius)&&e.radius>0?e.radius:PILLAR_HIT_RADIUS;}
+      function pillarLike(e){return e.type==='obelisk'||e.type==='red-wall';}
+      function sweptDistance2(a,b,c,d){
+        const dx=c-a,dz=d-b,v=dx*dx+dz*dz;
+        const t=v>1e-12?clamp(-(a*dx+b*dz)/v,0,1):0;
+        return (a+t*dx)**2+(b+t*dz)**2;
+      }
+      function showJuice(kind,data={}){if(typeof juiceEvent!=='function')return false;juiceEvent(kind,data);return true;}
       let magnetTime=0,guardTime=0,magnetBudget=0,guardRipple=0,skillMessageUntil=0;
       const magnetBtn=$('magnetBtn'),guardBtn=$('guardBtn'),skillCue=$('skillCue'),energyVal=$('skillEnergyVal'),energyMeter=$('skillEnergyMeter');
       function announceSkill(text,seconds=1.45){
@@ -1297,15 +1501,15 @@
         postNotice(text,kind,kind==='good'?3:2,Math.max(seconds,1.8));
       }
       const MODULES={
-        magnet:{name:'吸磁',ico:'◇',cost:.40,short:'吸黄菱',desc:'1.65 秒内把邻近黄菱拉近；不能代替穿环。',c:'#c1b5ff'},
-        guard:{name:'护罩',ico:'⬡',cost:.55,short:'挡一撞',desc:'1.1 秒内挡下一次撞击；不破柱。',c:'#a9eccf'},
-        airbrake:{name:'气刹',ico:'≪',cost:.25,short:'减速',desc:'短暂降低前飞速度，给接近门环多一点时间。',c:'#9cd9f1'},
-        sidestep:{name:'横切',ico:'⇆',cost:.30,short:'加速转向',desc:'按最后转向快速侧移一小段。无免伤，红柱仍会撞。',c:'#ffae98'},
-        stabilize:{name:'稳舵',ico:'＋',cost:.20,short:'收惯性',desc:'快速压住横向滑动，稍后恢复原转向速度；不自动瞄准。',c:'#a7e3c6'},
-        cashout:{name:'兑现',ico:'✦',cost:.25,short:'连击换分',desc:'至少 3 连击。立即换分，清空连击和倍率。',c:'#ffe096'},
-        recycle:{name:'回收',ico:'↺',cost:0,short:'连击换能量',desc:'至少 3 连击且能量低于 90%。清空连击，回充 28–36%，冷却 5.5 秒。',c:'#bcebec'},
-        tune:{name:'对频',ico:'◎',cost:.30,short:'穿环返能',desc:'4 秒内不冲刺，亲自穿环并成功使用它，可返还 36% 能量。',c:'#f3aeea'},
-        dash:{name:'跃迁',ico:'↗',cost:1,short:'提速破障',desc:'前冲，可撞碎红柱。',c:'#ffe08c'}
+        magnet:{name:'吸磁',ico:'◇',cd:GAME_BALANCE.skills.magnet.cd,short:'吸黄菱',desc:'3 秒内将黄菱拉近；吸磁状态拾取充能 +5。',c:'#c1b5ff'},
+        guard:{name:'护罩',ico:'⬡',cd:GAME_BALANCE.skills.shield.cd,short:'挡一撞',desc:'2.5 秒内可碎一根红柱并挡伤；不断连击，充能 +10。',c:'#a9eccf'},
+        airbrake:{name:'气刹',ico:'≪',cd:5,short:'减速',desc:'短暂降低前飞速度，给接近门环多一点时间。',c:'#9cd9f1'},
+        sidestep:{name:'横切',ico:'⇆',cd:5,short:'加速转向',desc:'按最后转向快速侧移一小段。无免伤，红柱仍会撞。',c:'#ffae98'},
+        stabilize:{name:'稳舵',ico:'＋',cd:4.5,short:'收惯性',desc:'快速压住横向滑动，稍后恢复原转向速度；不自动瞄准。',c:'#a7e3c6'},
+        cashout:{name:'兑现',ico:'✦',cd:6,short:'连击换分',desc:'至少 3 连击。立即换分，清空连击和倍率。',c:'#ffe096'},
+        recycle:{name:'回收',ico:'↺',cd:5.5,short:'连击换能量',desc:'至少 3 连击且能量低于 90%。清空连击，回充 28–36%，冷却 5.5 秒。',c:'#bcebec'},
+        tune:{name:'对频',ico:'◎',cd:8,short:'穿环返能',desc:'4 秒内不冲刺，亲自穿环并成功使用它，可返还 36% 能量。',c:'#f3aeea'},
+        dash:{name:'跃迁',ico:'↗',short:'提速破障',desc:'满能量发动 1.6 秒无敌跃迁；破柱续时。',c:'#ffe08c'}
       };
       const EQUIP=Object.keys(MODULES).filter(k=>k!=='dash'), LOADOUT_KEY='sd_loadout_m5';
       const PROGRESS_KEY='sd_progress_m5';
@@ -1380,7 +1584,7 @@
       let airbrakeTime=0,sidestepTime=0,stableTime=0,sideDirection=0,tuneTime=0,recycleUntil=0,magnetUseId=0;
       const buttonQ=$('magnetBtn'),buttonE=$('guardBtn');
       const dialog=$('loadoutDialog'),grid=$('moduleGrid'),slotButtons=[$('slotQ'),$('slotE')];
-      function costCopy(id){return id==='recycle'?'消耗连击':Math.round(MODULES[id].cost*100)+'% 能量'}
+      function costCopy(id){return id==='dash'?'100% 能量':MODULES[id].cd+' 秒冷却'}
       function mountCards(){
         for(const id of ['magnet','guard',...TRACK.map(x=>x.id)]){
           const m=MODULES[id],node=document.createElement('button');
@@ -1410,7 +1614,7 @@
           if(flight.dataset.module!==id){
             flight.dataset.module=id;flight.style.setProperty('--ability',m.c);
             flight.title=key+'：'+m.desc;
-            flight.innerHTML='<strong><span class="skill-symbol" aria-hidden="true">'+m.ico+'</span><span class="skill-name">'+m.name+'</span><span class="side-arrow" aria-hidden="true"></span></strong><small><kbd>'+key+' </kbd>'+costCopy(id).replace(' 能量','')+' · '+m.short+'</small>';
+            flight.innerHTML='<strong><span class="skill-symbol" aria-hidden="true">'+m.ico+'</span><span class="skill-name">'+m.name+'</span><span class="side-arrow" aria-hidden="true"></span></strong><small><kbd>'+key+' </kbd><span class="skill-state">就绪</span> · '+m.short+'</small>';
           }
         }
         updateTraining();const next=nextTraining();
@@ -1445,18 +1649,21 @@
       function activeOf(k){
         return ({magnet:magnetTime,guard:guardTime,dash:dashTimer,airbrake:airbrakeTime,sidestep:sidestepTime,stabilize:stableTime,tune:tuneTime})[k]||0;
       }
+      function cooldownFor(k){return Math.max(0,(skillReadyAt[k]||0)-flightTime);}
       function denyReason(k){
-        const cost=MODULES[k].cost;
-        // One maneuver at a time; tune is prep work, so its window can overlap
-        // with aim corrections, but using a dash forfeits the armed refund.
-        if(k==='tune'&&tuneTime>0)return '对频已开启，先对准光环';
-        if(activeOf(k)>0 || (k!=='tune'&&(magnetTime>0||guardTime>0||dashTimer>0||airbrakeTime>0||sidestepTime>0||stableTime>0)))return '先等当前技能结束';
-        if(k==='tune'&&dashTimer>0)return '跃迁结束后才能对频';
+        if(k==='dash'){
+          if(dashTimer>0)return '跃迁进行中';
+          if(dashEnergy+1e-8<GAME_BALANCE.skills.warp.cost/GAME_BALANCE.energy.max)return '跃迁需要 100% 能量';
+          return '';
+        }
+        const cd=cooldownFor(k);
+        if(cd>GAME_BALANCE.skills.inputBuffer+1e-8)return MODULES[k].name+'冷却中 · '+cd.toFixed(1)+' 秒';
+        if(activeOf(k)>0)return MODULES[k].name+'仍在生效';
+        if((k==='airbrake'||k==='sidestep'||k==='stabilize')&&(airbrakeTime>0||sidestepTime>0||stableTime>0))return '等等当前操舵结束';
+        if(k==='tune'&&dashTimer>0)return '跃迁中不能对频';
         if((k==='cashout'||k==='recycle')&&combo<3)return MODULES[k].name+'需要至少 3 连击';
-        if(k==='recycle'&&recycleUntil>flightTime)return '回收冷却中 · '+(recycleUntil-flightTime).toFixed(1)+' 秒';
         if(k==='recycle'&&dashEnergy>=.90)return '能量低于 90% 才能回收';
-        if(k==='sidestep'&&!lastIntent)return '先向左或向右转一下，再用横切';
-        if(dashEnergy+1e-8<cost)return MODULES[k].name+'需 '+Math.round(cost*100)+'% 能量；飞行会恢复能量';
+        if(k==='sidestep'&&!lastIntent)return '先向一侧转向，再用横切';
         return '';
       }
       function applyResonance(e){
@@ -1484,7 +1691,9 @@
         energyVal.textContent=pct+'%';energyMeter.setAttribute('aria-valuenow',String(pct));
         dashBar.style.width=pct+'%';dashBarMobile.style.width=pct+'%';
         for(const [button,ability] of [[magnetBtn,equip[0]],[guardBtn,equip[1]],[dashBtn,'dash']]){
-          const active=activeOf(ability)>0, ready=!denyReason(ability);
+          const active=activeOf(ability)>0, ready=!denyReason(ability),cd=cooldownFor(ability);
+          const badge=button.querySelector('.skill-state');
+          if(badge)badge.textContent=active?'生效中':cd>GAME_BALANCE.skills.inputBuffer?cd.toFixed(1)+'s':ready?(cd>0?'可提前放':'就绪'):'待条件';
           button.classList.toggle('ready',ready);button.classList.toggle('engaged',active);
           button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-disabled',String(!ready));
           if(ability==='sidestep')button.querySelector('.side-arrow').textContent=lastIntent<0?'←':lastIntent>0?'→':'?';
@@ -1499,9 +1708,9 @@
           if(tuneTime>0){tuneTime=0;announceSkill('跃迁启动 · 对频已取消')}
           triggerDash();updateSkillHud();return;
         }
-        dashEnergy=Math.max(0,dashEnergy-MODULES[which].cost);
+        skillReadyAt[which]=flightTime+MODULES[which].cd;
         if(which==='magnet'){
-          magnetTime=MAGNET_SPAN;magnetBudget=3;magnetUseId++;
+          magnetTime=MAGNET_SPAN;magnetUseId++;
           announceSkill('吸磁展开 · 吸引邻近黄菱');
           bell([[392,0],[587,.08],[740,.16]]);
         }else if(which==='guard'){
@@ -1566,7 +1775,7 @@
 
       const trailL = [];
       const trailR = [];
-      const MAX_TRAIL = 22;
+      const MAX_TRAIL = 18;
 
       let entities = []; // { type: 'prism'|'obelisk'|'gate', x, y, z, scale, rot, hit, color }
       let islands = [];  // scenic floating monolith islands
@@ -1599,7 +1808,7 @@
       }
       function paintNotice(){
         if(state!=='playing'){banner.hidden=true;return}
-        const fresh=primaryNotice&&primaryNotice.until>flightTime?primaryNotice:null;
+        const fresh=dashTimer>0?{kind:'good',text:'跃迁中：红柱可以直接撞碎'}:primaryNotice&&primaryNotice.until>flightTime?primaryNotice:null;
         const plain=$('routeCue').textContent;
         const kind=fresh?fresh.kind:plain.startsWith('空舱')?'warn':'info';
         const text=fresh?fresh.text:plain;
@@ -1637,7 +1846,7 @@
         if(dashTimer>0||guardTime>0||invulnTimer>0||flightTime<dangerHintAt+2.25)return;
         let near=null;
         for(const e of entities){
-          if(e.type==='obelisk'&&!e.hit&&e!==lastDanger&&e.z<-17&&e.z>-65&&Math.abs(e.x-player.x)<1.62&&(!near||e.z>near.z))near=e;
+          if(pillarLike(e)&&!e.hit&&e!==lastDanger&&e.z<-17&&e.z>-65&&Math.abs(e.x-player.x)<PLAYER_HIT_RADIUS+pillarRadius(e)+.10&&(!near||e.z>near.z))near=e;
         }
         if(near){lastDanger=near;dangerHintAt=flightTime;postNotice('前方有红柱，向旁边绕开。','warn',4,1.65);}
       }
@@ -1682,6 +1891,7 @@
       }
 
       function resetGame() {
+        juReset();
         startPlan();bendNoted=false;endlessBendNoted=-1;primaryNotice=null;intentAt=assistHintAt=dangerHintAt=-Infinity;lastDanger=null;banner.hidden=true;$('routeCue').textContent='';runUnlocks=[];unlockQueue=[];unlockUntil=0;pairUntil=0;$('unlockToast').textContent='';$('unlockToast').hidden=true; keys.left=keys.right=false;pointerActive=false;activePointer=null;
         clearTimeout(calloutTimeout);damageVig.style.opacity='0';warpVig.style.opacity='0';callout.style.opacity='0';
         curBiome=JSON.parse(JSON.stringify(mode==='mail'?NIGHT_PALETTE:BIOMES[0]));
@@ -1693,15 +1903,15 @@
         comboTimer = 0;
         shields = 3;
         invulnTimer = 0;
-        speed = 58;
-        targetSpeed = 58;
+        speed = mode==='mail'?260/4.4:58;
+        targetSpeed = speed;
         boostTimer = 0;
-        dashEnergy = 1.0;
+        dashEnergy=0;hitStop=cameraShake=0;for(const id of EQUIP)skillReadyAt[id]=0;
         magnetTime=guardTime=magnetBudget=guardRipple=skillMessageUntil=airbrakeTime=sidestepTime=stableTime=tuneTime=recycleUntil=lastIntent=sideDirection=magnetUseId=0;skillCue.textContent='';
         dashTimer = 0;updateSkillHud();
         shake = 0;
         biomeIdx = 0;
-        biomePill.textContent = mode==='mail'?NIGHT_PALETTE.name:BIOMES[0].name;
+        biomePill.textContent = mode==='mail'?MISSION_PHASES[0].name:BIOMES[0].name;
         player.x = 0;
         player.vx = 0;
         player.bank = 0;
@@ -1775,14 +1985,12 @@
 
       function triggerDash() {
         if (state !== 'playing') return;
-        if (dashEnergy < 0.99 || dashTimer > 0) return;
-        dashEnergy = 0;
-        dashTimer = 1.65;
-        boostTimer = Math.max(boostTimer, 1.65);
-        shake = Math.max(shake, 0.38);
-        sfxDash();
-        showCallout('跃迁冲刺', 0.8);
-        burstParticles(player.x, player.y, 1.2, [1.2, 0.9, 0.45], 24, 16);
+        const {cost,duration}=GAME_BALANCE.skills.warp;
+        if(dashEnergy+1e-8<cost/GAME_BALANCE.energy.max||dashTimer>0)return;
+        addWarpEnergy(-cost);dashTimer=duration;
+        if(!showJuice('warpStart',{x:player.x,y:player.y,at:world})){shake=Math.max(shake,.38);sfxDash();}
+        postNotice('跃迁中：红柱可以直接撞碎','good',5,duration);
+        if(typeof juiceEvent!=='function')burstParticles(player.x,player.y,1.2,[1.2,.9,.45],24,16);
       }
 
       function startGame(nextMode) {
@@ -1968,6 +2176,7 @@
         return [m[12]+m[0]*x+m[4]*y+m[8]*z,m[13]+m[1]*x+m[5]*y+m[9]*z,m[14]+m[2]*x+m[6]*y+m[10]*z];
       }
       function motionYaw(vx,forward){return clamp(-1.10*Math.atan2(vx,Math.max(36,forward)),-.40,.40);}
+      let previousCollisionLane=0;
       function step(dt) {
         if (state === 'paused') return;
         time += dt;
@@ -1975,15 +2184,15 @@
 
         if (state === 'playing') {
           flightTime+=dt;showUnlockQueue();
-          const pathBonus=mode==='mail'?(expressUntil>world?17:repairUntil>world?-12:0):0;
-          targetSpeed = Math.min(mode==='mail'?101:118, 58 + distance * 0.018)+pathBonus;
-          const surgeBonus = dashTimer > 0 ? 44 : boostTimer > 0 ? 22 : 0;
-          const desired=airbrakeTime>0?Math.max(33,(targetSpeed+surgeBonus)*.63):targetSpeed+surgeBonus;
+          targetSpeed=mode==='mail'?missionBaseSpeed():Math.min(118,58+distance*.018+2.6*Math.sin(flightTime*.157));
+          const cruise=targetSpeed+(boostTimer>0?22:0);
+          const maneuverSpeed=airbrakeTime>0?Math.max(33,cruise*.63):cruise;
+          const desired=dashTimer>0?cruise*GAME_BALANCE.skills.warp.speedMultiplier:maneuverSpeed;
           speed = lerp(speed, desired, Math.min(1, dt*(airbrakeTime>0?10:4.5)));
 
           scroll += speed * dt;
-          const oldWorld=world,oldLane=player.x;
-          distance += speed * dt * 0.42; world=distance/.42;
+          const oldWorld=world,oldLane=player.x;previousCollisionLane=oldLane;
+          if(mode==='mail'){world=missionOdometer(flightTime);distance=world*.42;}else{distance+=speed*dt*.42;world=distance/.42;}
           const trackShift = courseS(world)-courseS(oldWorld),slope=slopeS(world);trailRebase=trackShift;
           if(mode==='mail'&&!bendNoted&&world>=107&&world<BEND_BEGIN+55){
             bendNoted=true;postNotice('前面右弯 → 跟着灯带转','info',2,3.0);
@@ -1995,10 +2204,10 @@
               postNotice(b.dir>0?'前面右弯 → 跟着灯带转':'前面左弯 ← 跟着灯带转','info',2,2.8);
             }
           }
-          score += speed * dt * 0.35 * (1 + Math.min(9, Math.floor(combo / 3)));
+          score += speed*dt*.35*comboMultiplier();
 
           if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
-          if (dashTimer > 0) dashTimer = Math.max(0, dashTimer - dt);
+          if(dashTimer>0){dashTimer=Math.max(0,dashTimer-dt);if(dashTimer===0)showJuice('warpEnd',{x:player.x,y:player.y,at:world});}
           if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
           if (comboTimer > 0) {
             comboTimer -= dt;
@@ -2014,7 +2223,7 @@
           }
           if(magnetTime>0)magnetTime=Math.max(0,magnetTime-dt);
           if(guardTime>0)guardTime=Math.max(0,guardTime-dt);
-          if (dashTimer<=0&&magnetTime<=0&&guardTime<=0&&airbrakeTime<=0&&sidestepTime<=0&&stableTime<=0&&tuneTime<=0) dashEnergy=Math.min(1,dashEnergy+dt*.12);
+          addWarpEnergy(dt*GAME_BALANCE.energy.passivePerSec);
 
           // Steering (silky responsive physics + pointer support)
           let steer = 0;
@@ -2050,25 +2259,21 @@
 
           // Spawn waves scaled by speed
           spawnTimer -= dt;
-          if(mode==='mail')feedPlan();
+          if(mode==='mail'){feedPlan();updateMissionSky();}
           else if (spawnTimer <= 0) {
             spawnWave();
             spawnTimer = clamp(1.38 - distance * 0.00018, 0.72, 1.38);
           }
 
-          // Dynamic audio wind modulation
-          if (windFilter && windGain && audioCtx) {
-            windFilter.frequency.setTargetAtTime(280 + (speed - 50) * 9, audioCtx.currentTime, 0.08);
-            windGain.gain.setTargetAtTime(dashTimer > 0 ? 0.16 : 0.065, audioCtx.currentTime, 0.08);
-          }
+          // Engine noise is updated per visual frame in juMovingVisuals.
 
           // HUD updates
           if(flightTime >= nextHud) {
           warnPillar();
-          const mult = 1 + Math.min(9, Math.floor(combo / 3));
+          const mult=comboMultiplier();
           scoreVal.textContent = Math.floor(score).toLocaleString();
           multBadge.textContent = `×${mult}`;
-          comboBar.style.width = `${clamp((comboTimer / 3.4) * 100, 0, 100)}%`;
+          comboBar.style.width = `${clamp((comboTimer / comboTimeout()) * 100, 0, 100)}%`;
           prismCountEl.textContent = `◆ ${prismsCollected}`;
           updateFlightHUD();speedVal.textContent = `${Math.round(speed * 4.4)} km/h`;
           updateSkillHud();
@@ -2112,15 +2317,22 @@
         // Update entities & collisions
         for (let i = entities.length - 1; i >= 0; i--) {
           const e = entities[i];
-          const prevZ = e.at!=null && mode==='mail' && state==='playing'?world-e.at-speed*dt:e.z;
-          if(mode==='mail' && state==='playing' && e.at!=null)e.z=world-e.at; else e.z+=speed*dt;
+          if(mode==='mail'&&state==='playing'&&e.motion&&e.at!=null){
+            const phase=(e.at-world)/14;
+            e.x=e.homeX+e.motion*Math.sin(phase)*clamp(Math.abs(e.at-world)/26,0,1);
+          }
+          const prevZ=e.z;
+          if(mode==='mail' && state==='playing' && e.at!=null)e.z=missionApproachDepth(world-e.at); else e.z+=speed*dt;
           e.rot = (e.rot || 0) + dt * 2.4;
 
           if (state === 'playing' && !e.hit) {
-            if(e.type==='prism'&&magnetTime>0&&e.z>-25&&e.z<1.2&&(e.mag===magnetUseId||(magnetBudget>0&&Math.abs(e.x-player.x)<4.65))){
-              if(e.mag!==magnetUseId){e.mag=magnetUseId;magnetBudget--;}
-              e.x=lerp(e.x,player.x,1-Math.exp(-15*dt));
-              e.y=lerp(e.y,player.y+.06,1-Math.exp(-6*dt));
+            if(e.type==='prism'&&magnetTime>0&&e.z<1.2){
+              const radius=MAGNET_BASE_RADIUS*GAME_BALANCE.skills.magnet.radiusMultiplier;
+              if(Math.hypot(e.x-player.x,e.z)<=radius){
+                e.mag=magnetUseId;
+                e.x=lerp(e.x,player.x,1-Math.exp(-15*dt));
+                e.y=lerp(e.y,player.y+.06,1-Math.exp(-6*dt));
+              }
             }
             const dx = Math.abs(e.x - player.x);
             const passed = prevZ <= 1.2 && e.z >= -1.8;
@@ -2128,67 +2340,74 @@
             if(e.type==='relay'&&cross){e.hit=true;if(!e.spent)relay(e,dx);}
             if(e.type==='fork'&&cross){e.hit=true;choose(e);}
             if(e.type==='deadline'&&cross){e.hit=true;if(!lit[e.station]){missed[e.station]=true;radio(STATIONS[e.station].name+' 未收到投递，继续下一站。',2.5)}}
-            if(e.type==='dock'&&cross){e.hit=true;docked=true;bell([[440,0],[554,.15],[659,.30],[880,.5]]);triggerGameOver();}
-            if(e.type==='obelisk' && cross && !e.near && dx>=1.52 && dx<2.38 && !dashTimer && !invulnTimer){
-              e.near=true;nearMiss++;score+=80;dashEnergy=Math.min(1,dashEnergy+.13);
-              radio('擦柱 +80 · 跃迁补能',.85);
-            }
-
-            if (e.type === 'prism' && dx < 1.95 && passed) {
-              e.hit = true;
-              prismsCollected++; if(mode==='mail')cargo=1;
-              combo++;
-              if (combo > maxCombo) maxCombo = combo;
-              comboTimer = 3.4;
+            if(e.type==='dock'&&cross)e.hit=true;
+            const data={x:e.x,y:e.y,z:e.z,at:e.at??world-e.z,pan:clamp((e.x-player.x)/3,-1,1),combo};
+            if(e.type==='prism'&&dx<1.95&&passed){
+              e.hit=true;prismsCollected++;if(mode==='mail')cargo=1;
               if(e.mag)stats.magnetCollect=(stats.magnetCollect||0)+1;
-              // Assisted pickups only give a little energy back so the magnet can't fuel itself.
-              dashEnergy = Math.min(1, dashEnergy + (e.mag?0.045:0.14));
-              const mult = 1 + Math.min(9, Math.floor(combo / 3));
-              score += 120 * mult * (mode==='mail'&&expressUntil>world?3:1);
-              sfxPrism(combo);
-              burstParticles(e.x, e.y, 0, [1.3, 0.95, 0.35], 12, 10);
-            } else if (e.type === 'gate' && dx < 3.05 && passed) {
-              e.hit = true; applyResonance(e);creditNaturallyUsedRing();
-              boostTimer = Math.max(boostTimer, 2.2);
-              dashEnergy = Math.min(1, dashEnergy + 0.35);
-              score += 350;
-              combo++;maxCombo=Math.max(maxCombo,combo);
-              comboTimer = 3.4;
-              shake = Math.max(shake, 0.25);
-              sfxGate();
-              showCallout('穿环加速', 0.75);
-              burstParticles(e.x, e.y, 0, curBiome.accent, 22, 16);
-            } else if (e.type === 'obelisk' && dx < 1.52 && passed) {
-              e.hit = true;
-              if (dashTimer > 0) {
-                stats.shattered++;score += 450;
-                shake = Math.max(shake, 0.34);
-                sfxShatter();
-                showCallout('破障 +450', 0.65);
-                burstParticles(e.x, 2.2, 0, [1.25, 0.65, 0.45], 26, 18);
-              } else if (guardTime > 0 && invulnTimer<=0) {
-                guardTime=0;guardRipple=.37;e.guarded=true;stats.guardBlocks=(stats.guardBlocks||0)+1;
-                announceSkill('护罩挡住撞击 · 护盾未受损',1.3);updateSkillHud();
-                bell([[196,0],[330,.07]]);shake=Math.max(shake,.16);
-                burstParticles(player.x,player.y,.15,[.3,1.1,.83],20,12);
-              } else if (invulnTimer <= 0) {
-                stats.hit++;shields--;postNotice('撞到红柱，护盾剩 '+shields+' 格。','warn',5,2.35);
-                combo = 0;
-                comboTimer = 0;
-                invulnTimer = 1.35;
-                shake = 0.62;
-                sfxHit();
-                updateShieldUI();
-                damageVig.style.opacity = '1';
-                setTimeout(() => { damageVig.style.opacity = '0'; }, 240);
-                burstParticles(player.x, player.y, 0, [1.3, 0.35, 0.45], 26, 16);
-                if (shields <= 0) triggerGameOver();
+              addWarpEnergy(magnetTime>0?GAME_BALANCE.skills.magnet.energyPerShard:GAME_BALANCE.energy.shard,true);
+              scoreEvent('shard',1);
+              if(!showJuice('shard',{...data,combo})){
+                sfxPrism(combo);burstParticles(e.x,e.y,0,[1.3,.95,.35],7,10);
+              }
+            }else if(e.type==='gate'&&dx<3.05&&passed){
+              e.hit=true;applyResonance(e);creditNaturallyUsedRing();enterCombo();
+              boostTimer=Math.max(boostTimer,2.2);
+              shake=Math.max(shake,.25);sfxGate();showCallout('穿环加速',.75);
+              burstParticles(e.x,e.y,0,curBiome.accent,22,16);
+            }else if(pillarLike(e)){
+              const hit=PLAYER_HIT_RADIUS+pillarRadius(e),outer=hit+GAME_BALANCE.nearMiss.marginRatio*PLAYER_HIT_RADIUS;
+              const oldX=e.priorCollisionX??e.x;e.priorCollisionX=e.x;
+              if(prevZ<=outer&&e.z>=-outer){
+                const sweep=sweptDistance2(oldX-previousCollisionLane,prevZ,e.x-player.x,e.z);
+                if(sweep<=hit*hit){
+                  e.hit=true;e.nearMissed=true;
+                  if(dashTimer>0){
+                    stats.shattered++;dashTimer+=GAME_BALANCE.skills.warp.extendPerSmash;
+                    const points=scoreEvent('warpSmash');
+                    if(!showJuice('warpSmash',{...data,combo})){
+                      shake=Math.max(shake,.34);sfxShatter();burstParticles(e.x,2.2,0,[1.25,.65,.45],26,18);
+                    }
+                    showCallout('破障 +'+points,.65);
+                  }else if(guardTime>0&&invulnTimer<=0){
+                    guardTime=0;guardRipple=.37;stats.guardBlocks=(stats.guardBlocks||0)+1;
+                    invulnTimer=GAME_BALANCE.skills.shield.invulnAfterBreak;
+                    addWarpEnergy(GAME_BALANCE.skills.shield.energyOnBlock);
+                    announceSkill('护罩碎柱 · 连击保留 · 充能 +10',1.3);updateSkillHud();
+                    if(!showJuice('shieldBlock',{...data,combo})){
+                      bell([[196,0],[330,.07]]);shake=Math.max(shake,.16);burstParticles(player.x,player.y,.15,[.3,1.1,.83],20,12);
+                    }
+                  }else if(invulnTimer<=0){
+                    stats.hit++;shields--;postNotice('撞到红柱，护盾剩 '+shields+' 格。','warn',5,2.35);
+                    combo=0;comboTimer=0;invulnTimer=1.35;updateShieldUI();
+                    if(!showJuice('damage',{...data,combo})){
+                      shake=.62;sfxHit();damageVig.style.opacity='1';
+                      setTimeout(()=>{damageVig.style.opacity='0'},240);burstParticles(player.x,player.y,0,[1.3,.35,.45],26,16);
+                    }
+                    if(shields<=0)triggerGameOver();
+                  }
+                }else{
+                  if(!e.nearMissed&&dashTimer<=0&&invulnTimer<=0&&sweep<=outer*outer&&sweep<(e.nearDistance2??Infinity)){
+                    e.nearDistance2=sweep;e.nearPan=data.pan;
+                  }
+                  // Wait until the pillar has completely left the possible
+                  // contact band: an early brush cannot also score after a later hit.
+                  if(e.z>=outer&&!e.nearMissed&&e.nearDistance2!=null&&dashTimer<=0&&invulnTimer<=0){
+                    e.nearMissed=true;nearMiss++;
+                    const points=scoreEvent('nearMiss',1);addWarpEnergy(GAME_BALANCE.energy.nearMiss,true);
+                    hitStop=Math.max(hitStop,GAME_BALANCE.nearMiss.hitStopSec);cameraShake=GAME_BALANCE.nearMiss.cameraShake;
+                    if(!showJuice('nearMiss',{...data,combo,pan:e.nearPan,cameraShake}))shake=Math.max(shake,cameraShake);
+                    radio('擦柱 +'+points+' · 跃迁补能',.85);
+                  }
+                }
               }
             }
           }
 
-          if (e.z > 28 || (e.hit && !e.guarded && ['prism','obelisk','deadline'].includes(e.type))) entities.splice(i, 1);
+          if (e.z > 28 || (e.hit && (pillarLike(e)||e.type==='prism'||e.type==='deadline'))) entities.splice(i, 1);
         }
+
+        if(state==='playing'&&mode==='mail')missionTick();
 
         // Update particles
         for (let i = particles.length - 1; i >= 0; i--) {
@@ -2201,18 +2420,20 @@
           p.vy -= 9.5 * dt;
         }
 
-        // Wingtip contrails (shift past points backwards along +Z)
-        const bobY = player.y + Math.sin(time*3.1)*.14;
-        const pt=flightPoint(world,player.x,bobY);
-        const pose=m4TRS(pt[0],pt[1],pt[2],player.pitch,player.yaw,player.bank,.96,.96,.96);
-        const lTip=posePoint(pose,-2.18,.12,1.15),rTip=posePoint(pose,2.18,.12,1.15);
-        for (const p of trailL){p[2]+=speed*dt;p[0]-=trailRebase}
-        for (const p of trailR){p[2]+=speed*dt;p[0]-=trailRebase}
+        // Piecewise ribbon samples taken every other physical tick, with a fixed sample interval.
+        juPoseStep(dt);
+        for(const p of trailL){p[2]+=speed*dt;p[0]-=trailRebase;}
+        for(const p of trailR){p[2]+=speed*dt;p[0]-=trailRebase;}
         trailRebase=0;
-        trailL.unshift(lTip);
-        trailR.unshift(rTip);
-        if (trailL.length > MAX_TRAIL) trailL.pop();
-        if (trailR.length > MAX_TRAIL) trailR.pop();
+        jTrailNext+=dt;
+        if(jTrailNext>=1/60-1e-8){
+          jTrailNext-=1/60;
+          const m=juShip().mat;
+          trailL.unshift(posePoint(m,-2.18,.12,1.15));
+          trailR.unshift(posePoint(m,2.18,.12,1.15));
+          if(trailL.length>MAX_TRAIL)trailL.pop();
+          if(trailR.length>MAX_TRAIL)trailR.pop();
+        }
 
         shake = Math.max(0, shake - dt * 1.9);
       }
@@ -2297,25 +2518,214 @@
         }
       }
 
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const JUI=Object.seal({fov:60,lagX:0,roll:0,rollV:0,yaw:0,yawV:0,engine:1,
+        capCam:0,warp:false,warpWas:false,boost:false,snap:0,hasFlash:0,vignette:0,ribbon:0,
+        shakeT:0,shakeMax:0,shakeAmp:0,shakePhase:0,finale:0});
+      const jDeg=Math.PI/180;
+      let juiceClock=0,jTrailNext=0,jPulseEnd=0,jNextPulse=0;
+      const jRings=[],jShards=[];
+      const jReduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+      function juReset(){
+        Object.assign(JUI,{fov:60,lagX:0,roll:0,rollV:0,yaw:0,yawV:0,engine:1,
+          capCam:0,warp:false,warpWas:false,boost:false,snap:0,hasFlash:0,vignette:0,ribbon:0,
+          shakeT:0,shakeMax:0,shakeAmp:0,shakePhase:0,finale:0});
+        juiceClock=jTrailNext=jPulseEnd=jNextPulse=0;jRings.length=jShards.length=0;
+      }
+      function juSpring(key,target,dt,freq,damping){
+        const k=key+'V';const a=(target-JUI[key])*freq*freq-2*damping*freq*JUI[k];
+        JUI[k]+=a*dt;JUI[key]+=JUI[k]*dt;
+      }
+      function juPoseStep(dt){
+        const playing=state==='playing',rollCommand=playing?clamp(-player.vx*1.78,-38,38)*jDeg:player.bank*.6;
+        const yawCommand=playing?clamp(-player.vx*.375,-9,9)*jDeg:0;
+        juSpring('roll',rollCommand,dt,16.5,.68);
+        juSpring('yaw',yawCommand,dt,17,.70);
+        const inertial=1-Math.exp(-dt/.095);
+        JUI.lagX=lerp(JUI.lagX,player.x,inertial);
+      }
+      function juShake(amp,duration){
+        if(amp>=JUI.shakeAmp*JUI.shakeT/Math.max(.001,JUI.shakeMax)){
+          JUI.shakeAmp=amp;JUI.shakeT=JUI.shakeMax=duration;JUI.shakePhase+=.81;
+        }
+      }
+      function juiceEvent(type,data={}){
+        const x=Number.isFinite(data.x)?data.x:player.x,y=Number.isFinite(data.y)?data.y:2.3;
+        const z=Number.isFinite(data.z)?data.z:0,at=Number.isFinite(data.at)?data.at:world-z;
+        switch(type){
+          case 'shard':
+            sfxPrism(data.combo??combo);
+            if(jShards.length<12)jShards.push({x,y,z,at,born:juiceClock});
+            break;
+          case 'nearMiss':
+            juShake(.12,.14);JUI.ribbon=.50;
+            juiceNoise({pan:data.pan??clamp((x-player.x)/4,-1,1)});
+            break;
+          case 'warpSmash':
+            juShake(.25,.20);sfxShatter();
+            burstParticles(x,y,z,[.25,.91,1.1],14,12);
+            break;
+          case 'shieldBlock':
+            juShake(.45,.32);JUI.vignette=.26;
+            playTone(225,.2,'triangle',.15,124);
+            juiceNoise({kind:'pink',duration:.19,start:1700,end:380,q:2.5,volume:.15,pan:data.pan||0});
+            burstParticles(x,y,z,[.33,.88,1.25],11,10);
+            break;
+          case 'damage':
+            juShake(.45,.32);JUI.vignette=.32;sfxHit();
+            break;
+          case 'ringPass':
+            if(jRings.length<5)jRings.push({x,y,at,station:data.station,born:juiceClock});
+            JUI.hasFlash=.08;JUI.ribbon=.50;juRingChord();
+            if(data.station===1){jPulseEnd=juiceClock+10;jNextPulse=juiceClock+.7;}
+            break;
+          case 'pillarCleared':
+            burstParticles(x,y,z,[.52,1.13,.98],8,9);break;
+          case 'warpStart':
+            JUI.fov=Math.max(JUI.fov,jReduce.matches?69:88);
+            sfxDash();break;
+          case 'warpEnd':JUI.snap=.24;break;
+          case 'phase2Lit':jPulseEnd=juiceClock+10;jNextPulse=juiceClock+.7;break;
+          case 'laneBoost':JUI.ribbon=.50;break;
+          case 'finale':JUI.finale=2.4;break;
+        }
+      }
+      function juMovingVisuals(dt){
+        if(state==='paused')return;
+        juiceClock+=dt;
+        if(state==='playing'&&juiceClock>=jNextPulse&&juiceClock<jPulseEnd){playTone(146.83,.14,'sine',.025);jNextPulse=juiceClock+.44;}
+        const moving=state==='playing',warp=moving&&dashTimer>0,fast=moving&&(boostTimer>0||(mode==='mail'&&expressUntil>world)||speed>=78);
+        if(warp&&!JUI.warpWas)JUI.fov=Math.max(JUI.fov,jReduce.matches?69:88);
+        if(!warp&&JUI.warpWas)JUI.snap=.24;
+        const lane=moving&&mode==='mail'&&expressUntil>world;
+        if(lane&&!JUI.boost)JUI.ribbon=.50;
+        JUI.boost=lane;JUI.warp=warp;JUI.warpWas=warp;
+        JUI.shakeT=Math.max(0,JUI.shakeT-dt);JUI.ribbon=Math.max(0,JUI.ribbon-dt);
+        JUI.hasFlash=Math.max(0,JUI.hasFlash-dt);JUI.vignette=Math.max(0,JUI.vignette-dt);JUI.finale=Math.max(0,JUI.finale-dt);
+        JUI.snap=Math.max(0,JUI.snap-dt);
+        const cruise=clamp(58+(speed-55)*.14,58,62);
+        let target=warp?89:fast?clamp(72+(speed-76)*.08,72,76):cruise;
+        if(!warp&&JUI.snap>0){
+          const u=1-JUI.snap/.24;
+          target=56;
+          // The first part traverses the large wide-angle delta smoothly, followed by a short 56-degree recoil.
+          JUI.fov=lerp(JUI.fov,target,1-Math.exp(-dt*(u>.57?25:16)));
+        }else{
+          if(jReduce.matches)target=warp?69:fast?64:60;
+          JUI.fov=lerp(JUI.fov,target,1-Math.exp(-(target>JUI.fov?10:4.5)*dt));
+        }
+        JUI.engine=lerp(JUI.engine,warp?2.6:fast?clamp(1.4+(speed-65)*.04,1.45,2.6):1,1-Math.exp(-11*dt));
+        if(windFilter&&windGain&&audioCtx&&state==='playing'){
+          windFilter.frequency.setTargetAtTime(lerp(180,650,clamp((speed-54)/65,0,1)),audioCtx.currentTime,.085);
+          windGain.gain.setTargetAtTime(warp?.19:fast?.118:.067,audioCtx.currentTime,.09);
+        }
+        for(let i=jRings.length-1;i>=0;i--)if(juiceClock-jRings[i].born>.72)jRings.splice(i,1);
+        for(let i=jShards.length-1;i>=0;i--){
+          const p=jShards[i],t=juiceClock-p.born;
+          if(t>.145){burstParticles(player.x,player.y-.05,1.1,[1.2,.92,.35],7,7);jShards.splice(i,1);}
+        }
+      }
+      function juShip(how=juiceClock){
+        const bob=player.y+(jReduce.matches?0:Math.sin(how*2.8)*.08);
+        const gp=flightPoint(world,player.x,bob);
+        // Keep the recognizable course tangent while deriving only the decorative yaw delta from input velocity.
+        const heading=sectionYaw(world);
+        const yaw=state==='title'?0:heading+clamp(JUI.yaw,-10*jDeg,10*jDeg);
+        return {bob,gp,mat:m4TRS(gp[0],gp[1],gp[2],player.pitch,yaw,clamp(JUI.roll,-42*jDeg,42*jDeg),.96,.96,.96)};
+      }
+      const juIdentity=m4Identity(),jAirCount=64;
+      const jAir=Array.from({length:jAirCount},(_,i)=>{
+        const f=(i*0.618033988749895)%1;
+        return [Math.cos(i*2.39996323),Math.sin(i*2.39996323),f,((i*17)%63)/63];
+      });
+      const jEdgePos=new Float32Array(jAirCount*6),jEdgeUv=new Float32Array(jAirCount*4),jEdgeCol=new Float32Array(jAirCount*8);
+      const jFlashPos=new Float32Array([-1,-1,0, 1,-1,0, 1,1,0, -1,-1,0, 1,1,0, -1,1,0]);
+      const jFlashUv=new Float32Array([0,0,1,0,1,1,0,0,1,1,0,1]);
+      function juGlowRaw(pos,uv,col,mode,count,drawType){
+        gl.uniform1f(glowU.uMode,mode);
+        gl.bindBuffer(gl.ARRAY_BUFFER,dynPosBuf);gl.bufferData(gl.ARRAY_BUFFER,pos,gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(gPosLoc);gl.vertexAttribPointer(gPosLoc,3,gl.FLOAT,false,0,0);
+        gl.bindBuffer(gl.ARRAY_BUFFER,dynUvBuf);gl.bufferData(gl.ARRAY_BUFFER,uv,gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(gUvLoc);gl.vertexAttribPointer(gUvLoc,2,gl.FLOAT,false,0,0);
+        gl.bindBuffer(gl.ARRAY_BUFFER,dynColBuf);gl.bufferData(gl.ARRAY_BUFFER,col,gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(gColLoc);gl.vertexAttribPointer(gColLoc,4,gl.FLOAT,false,0,0);
+        gl.drawArrays(drawType,0,count);
+      }
+      function juDrawFlash(){
+        const travel=clamp((speed-56)/55,0,1),warp=JUI.warp,run=state==='playing',reduce=jReduce.matches;
+        if((!run||travel<.08)&&JUI.hasFlash<=0&&JUI.vignette<=0&&!warp)return;
+        gl.disable(gl.DEPTH_TEST);
+        gl.uniformMatrix4fv(glowU.uProj,false,juIdentity);gl.uniformMatrix4fv(glowU.uView,false,juIdentity);
+        if(run&&!reduce&&(travel>.08||warp)){
+          for(let i=0;i<jAirCount;i++){
+            const [x,y,seed,variant]=jAir[i],k=i*6,j=i*8,a=(seed+juiceClock*(.18+travel*.72+(warp?.9:0)))%1;
+            const scale=1/Math.max(Math.abs(x),Math.abs(y));
+            const r=.70+a*.34+variant*.055,len=.022+travel*.14+(warp?.13:0);
+            const tail=Math.min(1.13,r+len),head=Math.max(.68,r-len*.25);
+            jEdgePos[k]=x*scale*head;jEdgePos[k+1]=y*scale*head;jEdgePos[k+2]=0;
+            jEdgePos[k+3]=x*scale*tail;jEdgePos[k+4]=y*scale*tail;jEdgePos[k+5]=0;
+            const tint=warp?(i%3===0?[1,.76,.32]:[.23,1.05,1.18]):[.78,.84,.94];
+            jEdgeCol[j]=jEdgeCol[j+4]=tint[0];jEdgeCol[j+1]=jEdgeCol[j+5]=tint[1];jEdgeCol[j+2]=jEdgeCol[j+6]=tint[2];
+            jEdgeCol[j+3]=0;jEdgeCol[j+7]=Math.sin(Math.PI*a)*(.07+travel*.29+(warp?.21:0));
+          }
+          juGlowRaw(jEdgePos,jEdgeUv,jEdgeCol,1,jAirCount*2,gl.LINES);
+        }
+        if(JUI.hasFlash>0&&!reduce){
+          const a=JUI.hasFlash/.08*.16;
+          const tint=jRings.at(-1)?.station===0?[1.0,.74,.27,a]:[.45,1.0,.80,a];
+          juGlowRaw(jFlashPos,jFlashUv,Float32Array.from({length:24},(_,i)=>tint[i%4]),1,6,gl.TRIANGLES);
+        }
+        if(JUI.vignette>0&&!reduce){
+          // Four transparent wedges fade to clear well before the flight corridor.
+          const pos=[],uv=[],col=[],a=JUI.vignette*.55;
+          const wedges=[[-1,-1,1,-1,-.73,-.73,.73,-.73],[-1,1,1,1,-.73,.73,.73,.73],
+                        [-1,-1,-1,1,-.73,-.73,-.73,.73],[1,-1,1,1,.73,-.73,.73,.73]];
+          for(const [ax,ay,bx,by,cx,cy,dx,dy] of wedges){
+            pos.push(ax,ay,0,bx,by,0,dx,dy,0,ax,ay,0,dx,dy,0,cx,cy,0);
+            for(const op of [a,a,0,a,0,0]){uv.push(0,0);col.push(.16,.010,.019,op);}
+          }
+          gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+          juGlowRaw(new Float32Array(pos),new Float32Array(uv),new Float32Array(col),1,pos.length/3,gl.TRIANGLES);
+          gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+        }
+        gl.enable(gl.DEPTH_TEST);
+      }
+      function juDrawRingWaves(){
+        if(!jRings.length)return;
+        const pos=[],uv=[],col=[];
+        for(const p of jRings){
+          const t=clamp((juiceClock-p.born)/.72,0,1),r=2.8+t*11,w=.07+.07*(1-t);
+          const [x,y,z]=flightPoint(p.at,p.x,p.y);
+          const yaw=sectionYaw(p.at),c=Math.cos(yaw),s=Math.sin(yaw),a=.90*(1-t)**1.8;
+          const point=(arc,radius)=>{const xx=Math.cos(arc)*radius;return [x+c*xx,y+Math.sin(arc)*radius,z-s*xx];};
+          for(let i=0;i<40;i++){
+            const aa=i*Math.PI/20,bb=(i+1)*Math.PI/20;
+            const p0=point(aa,r-w),p1=point(aa,r+w),p2=point(bb,r+w),p3=point(bb,r-w);
+            pos.push(...p0,...p1,...p2,...p0,...p2,...p3);
+            for(let j=0;j<6;j++){uv.push(0,0);col.push(.26,1.21,1.0,a);}
+          }
+        }
+        juGlowRaw(new Float32Array(pos),new Float32Array(uv),new Float32Array(col),1,pos.length/3,gl.TRIANGLES);
+      }
+      const reducedMotion = jReduce.matches;
       function render() {
         const aspect = width / Math.max(1, height);
         const portrait=clamp((.86-aspect)/.34,0,1);
-        const fovDeg = 58 + portrait*9 + (dashTimer > 0 ? 15 : boostTimer > 0 ? 7.5 : 0) + (speed - 56) * 0.12;
-        const fovRad = fovDeg * Math.PI / 180;
-        const tanHalfFov = Math.tan(fovRad * 0.5);
-
-        const sx = reducedMotion?0:(Math.random() - 0.5) * shake * 0.85;
-        const sy = reducedMotion?0:(Math.random() - 0.5) * shake * 0.65;
-        const camX=player.x*lerp(state==='title'?.55:.66,.93,portrait)+sx;
-        const camY = (state === 'title' ? 3.8 : 4.6) + Math.sin(time * 0.9) * 0.15 + sy;
-        const camZ=(state==='title'?9.6:11.4)+1.22*portrait;
-        const camPos = [camX, camY, camZ];
-        // Soft preview only: near-camera tracking stays in the same world
-        // as the craft while the look vector opens sufficient view into the bend.
-        const aim=flightPoint(world+24,player.x*lerp(.42,.83,portrait),1.35);
-        const target=[lerp(aim[0],player.x,portrait*.26),1.35,aim[2]];
-        const up = [player.bank * 0.16, 1, 0];
+        const finale=JUI.finale>0&&!reducedMotion?Math.sin(Math.PI*clamp((2.4-JUI.finale)/2.4,0,.5)):0;
+        const fovRad=(JUI.fov+finale*9)*jDeg;
+        const tanHalfFov=Math.tan(fovRad*.5);
+        const age=JUI.shakeMax-JUI.shakeT;
+        const env=reducedMotion?0:JUI.shakeAmp*(JUI.shakeT/Math.max(.001,JUI.shakeMax))**1.5;
+        const sx=env*Math.sin(age*115+JUI.shakePhase),sy=env*.60*Math.sin(age*143+JUI.shakePhase+.9);
+        const camK=state==='title'?.55:lerp(.69,.78,portrait);
+        const follow=lerp(JUI.lagX,player.x,portrait*.52);
+        const camX=follow*camK+sx;
+        const camY=(state==='title'?3.8:4.6)+(!reducedMotion?Math.sin(juiceClock*.9)*.06:0)+sy+finale*12;
+        const camZ=(state==='title'?9.6:11.4)+4.0*portrait+finale*15;
+        const camPos=[camX,camY,camZ];
+        const aim=flightPoint(world+24+finale*13,player.x*lerp(.42,.97,portrait),1.35);
+        const target=[lerp(aim[0],player.x,portrait*(.54+.41*clamp(Math.abs(player.x)/7.2,0,1))),1.35,aim[2]];
+        const camRoll=reducedMotion?0:clamp(JUI.roll*.111,-4.5*jDeg,4.5*jDeg);
+        const up=[Math.sin(camRoll),Math.cos(camRoll),0];
 
         const camFwd = v3Norm(v3Sub(target, camPos));
         const camRight = v3Norm(v3Cross(camFwd, up));
@@ -2349,6 +2759,7 @@
         gl.uniform3fv(skyU.uHorizon, curBiome.horizon);
         gl.uniform3fv(skyU.uSunColor, curBiome.sunColor);
         gl.uniform3fv(skyU.uSunDir, curBiome.sunDir);
+        gl.uniform1f(skyU.uSunReveal,mode==='mail'&&state!=='title'?clamp((flightTime/80-.70)/.11,0,1):1);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
         // 2. Shimmering Cloud-Sea Plane
@@ -2463,9 +2874,36 @@
         }
 
         for (const entity of entities) {
-          const at=world-entity.z,point=flightPoint(at,entity.x,entity.y);
+          const at=mode==='mail'&&state==='playing'&&entity.at!=null?entity.at:world-entity.z,point=flightPoint(at,entity.x,entity.y);
           const e={...entity,x:point[0],z:point[2],yaw:sectionYaw(at)};
           if(e.type==='tower'){harbor(e);continue}
+          if(e.type==='junction-line'){
+            const c=e.side<0?[.18,.85,.64]:[1.05,.69,.25];
+            drawMesh(meshes.box,m4TRS(e.x,.029,e.z,0,e.yaw,0,.14,.05,20),[.13,.21,.25],c,.30,.43);continue;
+          }
+          if(e.type==='gap-guide'||e.type==='mission-charge'){
+            if(e.type==='mission-charge'&&missionCharged)continue;
+            const isCharge=e.type==='mission-charge',c=isCharge?[.18,1,.88]:[.42,.85,.74];
+            drawMesh(meshes.box,m4TRS(e.x,.10,e.z,0,e.yaw,0,isCharge?12.4:1.55,.075,isCharge?5.0:4.0),[.13,.29,.28],c,.36,.38);
+            if(isCharge)drawMesh(meshes.octa,m4TRS(e.x,1.85,e.z,0,time*2,0,1.4,1.55,1.4),[.21,.67,.53],c,.3,.5);
+            lamp(e.x,isCharge?1.45:.3,e.z,c,isCharge?7:2.45,.62);continue;
+          }
+          if(e.type==='finale-light'){
+            const c=lit[e.beacon]?[.85,.78,.45]:[.091,.15,.20];
+            for(const side of [-1,1]){
+              solid(e.x+side*6.6,.18,e.z,.16,.22,23.5,c,c);
+              if(lit[e.beacon])lamp(e.x+side*6.6,.38,e.z,c,2.9,.43);
+            }
+            continue;
+          }
+          if(e.type==='red-wall'){
+            if(e.hit)continue;
+            const wx=Math.max(.45,e.radius*1.96),h=e.finalWall?5.35:4.45,red=[1.05,.22,.31];
+            drawMesh(meshes.box,m4TRS(e.x,h*.49,e.z,0,e.yaw,0,wx,h,Math.min(1.22,wx)),[.40,.07,.14],[.46,.09,.12],.36,.44);
+            for(const y of [.5,h*.53,h-.36])
+              drawMesh(meshes.box,m4TRS(e.x,y,e.z+.11,0,e.yaw,0,wx,.12,Math.min(1.24,wx)),red,[.85,.21,.26],.3,.34);
+            lamp(e.x,h*.60,e.z,red,Math.max(.9,wx*1.28),.42);continue;
+          }
           if(e.type==='relay'){relayModel(e);continue}
           if(e.type==='fork'){forkModel(e);continue}
           if(e.type==='dock'){dockModel(e);continue}
@@ -2491,21 +2929,34 @@
           }
         }
 
-        // Hero Glider
-        const bobY = player.y + Math.sin(time * 3.1) * 0.14;
-        const blink = invulnTimer > 0 && Math.floor(invulnTimer * 18) % 2 === 0;
-        const hullEmit = dashTimer > 0 ? [0.85, 0.62, 0.22] : blink ? [0.85, 0.25, 0.32] : [0.08, 0.09, 0.14];
-        const gp=flightPoint(world,player.x,bobY);
-        const gliderMat=m4TRS(gp[0],gp[1],gp[2],player.pitch,player.yaw,player.bank,.96,.96,.96);
-        drawMesh(meshes.glider, gliderMat, [0.92, 0.93, 0.96], hullEmit, 0.22, 0.68);
-        drawMesh(meshes.canopy, gliderMat, [0.18, 0.36, 0.58], [0.22, 0.55, 0.85], 0.06, 0.96);
+        // Hero Glider. Visual pose never changes the collision coordinate.
+        const pose=juShip(),bobY=pose.bob,gp=pose.gp,gliderMat=pose.mat;
+        const blink=invulnTimer>0&&(reducedMotion||Math.floor(invulnTimer*18)%2===0);
+        const hullEmit=dashTimer>0?[.36,.95,1.15]:blink?[.54,.25,.3]:[.08,.09,.14];
+        drawMesh(meshes.glider,gliderMat,[.92,.93,.96],hullEmit,.22,.68);
+        drawMesh(meshes.canopy,gliderMat,[.18,.36,.58],[.22,.55,.85],.06,.96);
 
-        // Twin thruster engine halos
-        const thrScale = dashTimer > 0 ? 2.55 : boostTimer > 0 ? 1.85 : 1.25 + Math.sin(time * 28) * 0.14;
-        const thrCol = dashTimer > 0 ? [1.2, 0.88, 0.38] : [0.42, 0.88, 1.25];
+        const flicker=reducedMotion?1:1+Math.sin(juiceClock*45)*.08;
+        const thrCol=dashTimer>0?[.46,1.14,1.26]:[.48,.88,1.18];
         for(const side of [-1,1]){
-          const [x,y,z]=posePoint(gliderMat,side*.28,.06,1.55);
-          glowBillboards.push({x,y,z,s:thrScale,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.92});
+          const [x,y,z]=posePoint(gliderMat,side*.28,.06,1.60);
+          glowBillboards.push({x,y,z,s:1.22*flicker,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.84});
+          // Successive smaller glow samples follow the actual aft axis, so length is distinct from width.
+          for(let j=1;j<=5;j++){
+            const f=j/5,[xx,yy,zz]=posePoint(gliderMat,side*.28,.06,1.59+f*JUI.engine*.87*flicker);
+            glowBillboards.push({x:xx,y:yy,z:zz,s:(1-.58*f)*.94,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.43*(1-f*.82)});
+          }
+        }
+        if(jShards.length){
+          const target=posePoint(gliderMat,0,.04,1.55);
+          for(const p of jShards){
+            const f=clamp((juiceClock-p.born)/.145,0,1),k=f*f*(3-2*f);
+            const start=flightPoint(p.at,p.x,p.y);
+            const x=lerp(start[0],target[0],k),y=lerp(start[1],target[1],k),z=lerp(start[2],target[2],k);
+            const sz=lerp(.70,.13,k);
+            drawMesh(meshes.octa,m4TRS(x,y,z,juiceClock*9,juiceClock*14,0,sz,sz,sz),[.76,.58,.24],[1.30,.85,.23],.32,.45);
+            lamp(x,y,z,[1.05,.84,.26],sz*1.7,.52*(1-f*.63));
+          }
         }
 
         const auraStart=glowBillboards.length;drawAbilityAroundShip(bobY,glowBillboards);
@@ -2539,14 +2990,16 @@
         function drawTrail(pts) {
           if (pts.length < 2) return;
           const pos = [], uv = [], col = [];
-          const tr = dashTimer > 0 ? [1.25, 0.88, 0.40] : curBiome.accent;
+          const pop=clamp(JUI.ribbon/.5,0,1),warm=[1.06,.79,.49],cyan=[.25,1.13,1.22];
+          const mix=dashTimer>0?Math.max(.42,pop):pop,tr=warm.map((v,i)=>lerp(v,cyan[i],mix));
+          const radius=lerp(.075,.185,pop),alpha=lerp(.60,.96,pop);
           for (let i = 0; i < pts.length - 1; i++) {
             const t0 = 1 - i / (pts.length - 1);
             const t1 = 1 - (i + 1) / (pts.length - 1);
-            const w0 = 0.08 * t0, w1 = 0.08 * t1;
+            const w0=radius*t0,w1=radius*t1;
             const p0 = pts[i], p1 = pts[i + 1];
-            const a0 = t0 * t0 * (dashTimer > 0 ? 0.85 : 0.56);
-            const a1 = t1 * t1 * (dashTimer > 0 ? 0.85 : 0.56);
+            const a0=t0*t0*alpha;
+            const a1=t1*t1*alpha;
             pos.push(
               p0[0] - w0, p0[1], p0[2],  p0[0] + w0, p0[1], p0[2],  p1[0] + w1, p1[1], p1[2],
               p0[0] - w0, p0[1], p0[2],  p1[0] + w1, p1[1], p1[2],  p1[0] - w1, p1[1], p1[2]
@@ -2574,6 +3027,7 @@
         }
         drawTrail(trailL);
         drawTrail(trailR);
+        juDrawRingWaves();
 
         // Draw glow billboards
         if (glowBillboards.length > 0) {
@@ -2606,6 +3060,7 @@
           gl.drawArrays(gl.TRIANGLES, 0, pos.length / 3);
         }
 
+        juDrawFlash();
         gl.depthMask(true);
         gl.disable(gl.BLEND);
       }
@@ -2618,7 +3073,15 @@
       function loop(ts) {
         const elapsed=Math.max(0,(ts-lastTs)/1000);lastTs=ts;
         if(!document.hidden){accum+=Math.min(elapsed,.12);let ticks=0;
-          while(accum>=1/120 && ticks++<15){step(1/120);accum-=1/120}
+          while(accum>=1/120&&ticks++<15){
+            const tick=1/120;
+            if(state==='playing'&&hitStop>0){
+              const frozen=Math.min(hitStop,tick);hitStop-=frozen;
+              if(tick-frozen>1e-8)step(tick-frozen);
+            }else step(tick);
+            accum-=tick;
+          }
+          juMovingVisuals(Math.min(elapsed,.10));
           if(state!=='paused'||ticks===0)render();
         }else accum=0;
         requestAnimationFrame(loop);
