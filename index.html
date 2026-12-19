@@ -159,6 +159,27 @@
 #flightImpact small{font-size:10px;color:#e5fdf7;letter-spacing:.08em}
 #flightImpact[data-kind="warpSmash"]{color:#ffe1a1;border-color:#ffdc8799}
 #resultCoaching .retry-aim{display:inline-block;white-space:nowrap;max-width:100%}
+
+#arrival{position:fixed;inset:0;z-index:22;overflow:hidden;touch-action:none;overscroll-behavior:none;color:#302136;text-align:center;isolation:isolate;background:linear-gradient(180deg,#fff0e443 0%,transparent 38%,transparent 63%,#43324763 100%);transition:opacity 420ms ease,visibility 420ms}
+#arrival.fading{opacity:0;visibility:hidden;pointer-events:none}
+.arrival-top{position:absolute;inset:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) auto max(24px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:center;gap:10px;font:740 11px var(--mono);letter-spacing:.15em}
+.arrival-top span:first-child{padding:8px 13px;border:1px solid #47274142;background:#fff7edac;border-radius:44px;color:#432e47}
+.arrival-top i{display:inline-block;width:7px;height:7px;background:#a95e3f;transform:rotate(45deg);margin-right:7px}
+.arrival-type{position:absolute;top:clamp(72px,25svh,270px);left:0;right:0;display:grid;justify-items:center;padding:0 13px}
+.arrival-name{font-size:clamp(16px,2.05vw,27px);font-weight:850;letter-spacing:.55em;padding-left:.55em;color:#513349;text-shadow:0 1px 8px #fff5e3}
+.arrival-title{margin:.04em 0 .07em;font-size:clamp(43px,8.7vw,148px);line-height:.94;letter-spacing:.08em;padding-left:.08em;font-weight:930;color:#fffaf0;-webkit-text-stroke:1px #573d56a0;text-shadow:0 4px 0 #63446137,0 12px 28px #4a2e47a0}
+.arrival-sub{display:flex;align-items:center;gap:.72em;font-weight:820;font-size:clamp(12px,1.23vw,17px);letter-spacing:.25em;color:#51334c;background:#fff4e6ba;border:1px solid #633b502e;border-radius:99px;padding:6px 13px}
+.arrival-sub i{width:5px;height:5px;background:#ab6144;transform:rotate(45deg)}
+.arrival-bottom{position:absolute;bottom:max(24px,calc(env(safe-area-inset-bottom) + 14px));left:0;right:0;display:grid;justify-items:center;gap:9px}
+#arrivalEnter{border:1px solid #ffedc8;background:linear-gradient(110deg,#ffe098,#ffbc85 67%,#f39a94);border-radius:99px;color:#382033;font:850 16px system-ui,sans-serif;padding:13px 23px;min-width:158px;box-shadow:0 8px 25px #40263869;cursor:pointer;transition:transform .18s,background .18s}
+#arrivalEnter:hover{transform:translateY(-2px);background:#ffddaa}
+#arrivalEnter:focus-visible{outline:3px solid #432b51;outline-offset:4px}
+.arrival-help{color:#fffaf0;background:#422e49ed;border:1px solid #fff9e433;border-radius:99px;padding:5px 11px;font-size:12px;line-height:1.3}
+.arrival-help-touch{display:none}
+@media(pointer:coarse){.arrival-help-mouse{display:none}.arrival-help-touch{display:inline}}
+@media(max-width:540px){.arrival-top{inset:max(17px,env(safe-area-inset-top)) 15px auto;font-size:9px;letter-spacing:.12em}.arrival-type{top:28svh}.arrival-title{font-size:clamp(39px,11vw,62px)}.arrival-bottom{bottom:max(29px,calc(env(safe-area-inset-bottom) + 18px))}}
+@media(max-height:480px) and (orientation:landscape){.arrival-type{top:19svh}.arrival-title{font-size:clamp(40px,9svh,66px)}.arrival-bottom{gap:4px;bottom:10px}#arrivalEnter{padding:7px 16px}.arrival-top{top:11px}}
+@media(prefers-reduced-motion:reduce){#arrival,#arrivalEnter{transition:none!important}}
 #resultCoaching{border-left:2px solid #94f0e1;padding:5px 8px;margin:8px 0 0;color:#dfefe9;line-height:1.5}
 </style>
 
@@ -225,7 +246,20 @@
   </div>
   <div id="callout" aria-hidden="true"><div id="calloutText"></div></div>
 
-  <div id="titleOverlay" class="overlay fade-panel">
+
+  <section id="arrival" aria-labelledby="arrivalTitle">
+    <header class="arrival-top"><span><i aria-hidden="true"></i>星邮航务局</span><span>SD–01 ／ 雾港出发</span></header>
+    <div class="arrival-type">
+      <div class="arrival-name">苍穹跃迁</div>
+      <h1 class="arrival-title" id="arrivalTitle">SOLARIS</h1>
+      <div class="arrival-sub">DRIFT <i aria-hidden="true"></i> 最后一班星邮</div>
+    </div>
+    <div class="arrival-bottom">
+      <button type="button" id="arrivalEnter">进入航站 <span aria-hidden="true">↗</span></button>
+      <span class="arrival-help"><span class="arrival-help-mouse">点击或滚动继续</span><span class="arrival-help-touch">轻触或上滑继续</span></span>
+    </div>
+  </section>
+  <div id="titleOverlay" class="overlay fade-panel fade-hidden" inert aria-hidden="true">
     <div class="cover-shell">
       <header class="masthead"><span><i class="split-mark"></i> 星邮航务局</span><span class="mono">SOLARIS AIR MAIL <span class="mast-index"> ／ 03</span></span></header>
       <div class="cover-main">
@@ -356,7 +390,8 @@
       // ============================================================
       const canvas = document.getElementById('glCanvas');
       const hud = document.getElementById('hud');
-      const titleOverlay = document.getElementById('titleOverlay');
+      const titleOverlay = document.getElementById('titleOverlay'),cover=document.getElementById('arrival');
+      let coverOpen=true;
       const pauseOverlay = document.getElementById('pauseOverlay');
       const gameOverOverlay = document.getElementById('gameOverOverlay');
       const scoreVal = document.getElementById('scoreVal');
@@ -2079,7 +2114,7 @@
       }
 
       function startGame(nextMode) {
-        if(loadoutVisible)return;
+        if(coverOpen||loadoutVisible)return;
         if(nextMode==='mail'||nextMode==='endless')mode=nextMode;
         bestScore=record(mode);if(mode==='endless')bestScore=Math.max(bestScore,Number(safeGet('solaris_drift_best'))||0);
         initAudio();
@@ -2145,7 +2180,7 @@
       function refreshScreen(){
         document.body.dataset.screen=state;document.body.dataset.mode=mode;
         for(const [el,screen] of [[titleOverlay,'title'],[hud,'playing'],[pauseOverlay,'paused'],[gameOverOverlay,'gameover']]){
-          const hidden=state!==screen;el.inert=hidden;el.setAttribute('aria-hidden',String(hidden));
+          const hidden=state!==screen||(el===titleOverlay&&coverOpen);el.inert=hidden;el.setAttribute('aria-hidden',String(hidden));
         }
       }
       function toMenu(){
@@ -2191,7 +2226,34 @@
         },true);
       }
 
+
+      function enterStation(){
+        if(!coverOpen)return;
+        coverOpen=false;cover.inert=true;cover.setAttribute('aria-hidden','true');cover.classList.add('fading');
+        titleOverlay.classList.remove('fade-hidden');refreshScreen();startBtn.focus({preventScroll:true});
+      }
+      let coverTouch=null,coverWheel=0,coverWheelAt=0;
+      cover.addEventListener('click',enterStation);
+      cover.addEventListener('touchstart',e=>{
+        if(e.touches.length!==1){coverTouch=null;return;}
+        const q=e.touches[0];coverTouch={id:q.identifier,x:q.clientX,y:q.clientY};
+      },{passive:true});
+      cover.addEventListener('touchcancel',()=>{coverTouch=null;},{passive:true});
+      cover.addEventListener('touchend',e=>{
+        const start=coverTouch;coverTouch=null;if(!start)return;
+        const q=Array.from(e.changedTouches).find(p=>p.identifier===start.id);
+        if(q&&start.y-q.clientY>44&&Math.abs(q.clientX-start.x)<(start.y-q.clientY)*.75){e.preventDefault();enterStation();}
+      },{passive:false});
+      cover.addEventListener('wheel',e=>{
+        if(e.ctrlKey)return;
+        e.preventDefault();
+        if(performance.now()-coverWheelAt>190)coverWheel=0;
+        coverWheelAt=performance.now();
+        coverWheel+=Math.abs(e.deltaY)>Math.abs(e.deltaX)?e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?500:1):0;
+        if(coverWheel>42||coverWheel<-42)enterStation();
+      },{passive:false});
       window.addEventListener('keydown', (e) => {
+        if(coverOpen){if(['Enter','Space','ArrowUp','ArrowDown'].includes(e.code)&&!e.altKey&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(!e.repeat)enterStation();}return;}
         if(loadoutVisible){
           if(e.code==='Escape'){e.preventDefault();closeLoadout()}
           if(e.code==='Tab'){
@@ -2365,9 +2427,9 @@
           warpVig.style.opacity = dashTimer > 0 ? '1' : boostTimer > 0 ? '0.45' : '0'; }
         } else if (state === 'title') {
           // Graceful autopilot showcase right behind the title
-          speed = 46;
+          speed = coverOpen?(reducedMotion?0:19):46;
           scroll += speed * dt;
-          const autoX = Math.sin(time * 0.55) * 4.1;
+          const autoX = coverOpen?(reducedMotion?0:Math.sin(time*.32)*1.65):Math.sin(time*.55)*4.1;
           player.vx = (autoX - player.x) * 3.5;
           player.x = autoX;
           player.bank = lerp(player.bank, -player.vx * 0.036, dt * 8);
@@ -2825,7 +2887,9 @@
         juGlowRaw(new Float32Array(pos),new Float32Array(uv),new Float32Array(col),1,pos.length/3,gl.TRIANGLES);
       }
       const reducedMotion = jReduce.matches;
+      const ARRIVAL_PALETTE={zenith:[.62,.46,.62],midSky:[.80,.58,.53],horizon:[1.10,.84,.53],sunColor:[.95,.68,.43],sunDir:[.22,.19,-.96],fogColor:[.81,.64,.53],skyAmbient:[.89,.78,.77],groundAmbient:[.37,.26,.33],accent:[1.0,.80,.55],seaDeep:[.48,.32,.45],seaCrest:[.98,.77,.68],aurora:0};
       function render() {
+        const sunrise=coverOpen&&state==='title',viewPalette=sunrise?ARRIVAL_PALETTE:curBiome;
         const aspect = width / Math.max(1, height);
         const portrait=clamp((.86-aspect)/.34,0,1);
         const finale=JUI.finale>0&&!reducedMotion?Math.sin(Math.PI*clamp((2.4-JUI.finale)/2.4,0,.5)):0;
@@ -2834,14 +2898,14 @@
         const age=JUI.shakeMax-JUI.shakeT;
         const env=reducedMotion?0:JUI.shakeAmp*(JUI.shakeT/Math.max(.001,JUI.shakeMax))**1.5;
         const sx=env*Math.sin(age*115+JUI.shakePhase),sy=env*.60*Math.sin(age*143+JUI.shakePhase+.9);
-        const camK=state==='title'?.55:lerp(.69,.78,portrait);
+        const camK=sunrise?.27:state==='title'?.55:lerp(.69,.78,portrait);
         const follow=lerp(JUI.lagX,player.x,portrait*.52);
         const camX=follow*camK+sx;
-        const camY=(state==='title'?3.8:4.6)+(!reducedMotion?Math.sin(juiceClock*.9)*.06:0)+sy+finale*12;
+        const camY=(sunrise?4.15:state==='title'?3.8:4.6)+(!reducedMotion?Math.sin(juiceClock*.9)*.06:0)+sy+finale*12;
         const camZ=(state==='title'?9.6:11.4)+4.0*portrait+finale*15;
         const camPos=[camX,camY,camZ];
         const aim=flightPoint(world+24+finale*13,player.x*lerp(.42,.97,portrait),1.35);
-        const target=[lerp(aim[0],player.x,portrait*(.54+.41*clamp(Math.abs(player.x)/7.2,0,1))),1.35,aim[2]];
+        const target=[lerp(aim[0],player.x,portrait*(.54+.41*clamp(Math.abs(player.x)/7.2,0,1))),sunrise?3.1:1.35,aim[2]];
         const camRoll=reducedMotion?0:clamp(JUI.roll*.111,-4.5*jDeg,4.5*jDeg);
         const up=[Math.sin(camRoll),Math.cos(camRoll),0];
 
@@ -2871,12 +2935,12 @@
         gl.uniform1f(skyU.uTanHalfFov, tanHalfFov);
         gl.uniform1f(skyU.uAspect, aspect);
         gl.uniform1f(skyU.uTime, time);
-        gl.uniform1f(skyU.uAuroraMix, curBiome.aurora);
-        gl.uniform3fv(skyU.uZenith, curBiome.zenith);
-        gl.uniform3fv(skyU.uMidSky, curBiome.midSky);
-        gl.uniform3fv(skyU.uHorizon, curBiome.horizon);
-        gl.uniform3fv(skyU.uSunColor, curBiome.sunColor);
-        gl.uniform3fv(skyU.uSunDir, curBiome.sunDir);
+        gl.uniform1f(skyU.uAuroraMix, viewPalette.aurora);
+        gl.uniform3fv(skyU.uZenith, viewPalette.zenith);
+        gl.uniform3fv(skyU.uMidSky, viewPalette.midSky);
+        gl.uniform3fv(skyU.uHorizon, viewPalette.horizon);
+        gl.uniform3fv(skyU.uSunColor, viewPalette.sunColor);
+        gl.uniform3fv(skyU.uSunDir, viewPalette.sunDir);
         gl.uniform1f(skyU.uSunReveal,mode==='mail'&&state!=='title'?clamp((flightTime/80-.70)/.11,0,1):1);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -2893,11 +2957,11 @@
         gl.uniform1f(seaU.uScroll, scroll);
         gl.uniform1f(seaU.uTime, time);
         gl.uniform3fv(seaU.uCamPos, camPos);
-        gl.uniform3fv(seaU.uSunDir, curBiome.sunDir);
-        gl.uniform3fv(seaU.uSunColor, curBiome.sunColor);
-        gl.uniform3fv(seaU.uSeaDeep, curBiome.seaDeep);
-        gl.uniform3fv(seaU.uSeaCrest, curBiome.seaCrest);
-        gl.uniform3fv(seaU.uFogColor, curBiome.fogColor);
+        gl.uniform3fv(seaU.uSunDir, viewPalette.sunDir);
+        gl.uniform3fv(seaU.uSunColor, viewPalette.sunColor);
+        gl.uniform3fv(seaU.uSeaDeep, viewPalette.seaDeep);
+        gl.uniform3fv(seaU.uSeaCrest, viewPalette.seaCrest);
+        gl.uniform3fv(seaU.uFogColor, viewPalette.fogColor);
         gl.drawArrays(gl.TRIANGLES, 0, meshes.sea.count);
 
         // 3. Lit 3D World Geometry
@@ -2905,12 +2969,12 @@
         gl.uniformMatrix4fv(litU.uProj, false, proj);
         gl.uniformMatrix4fv(litU.uView, false, view);
         gl.uniform3fv(litU.uCamPos, camPos);
-        gl.uniform3fv(litU.uSunDir, curBiome.sunDir);
-        gl.uniform3fv(litU.uSunColor, curBiome.sunColor);
-        gl.uniform3fv(litU.uSkyColor, curBiome.skyAmbient);
-        gl.uniform3fv(litU.uGroundColor, curBiome.groundAmbient);
-        gl.uniform3fv(litU.uFogColor, curBiome.fogColor);
-        gl.uniform3fv(litU.uAccentColor, curBiome.accent);
+        gl.uniform3fv(litU.uSunDir, viewPalette.sunDir);
+        gl.uniform3fv(litU.uSunColor, viewPalette.sunColor);
+        gl.uniform3fv(litU.uSkyColor, viewPalette.skyAmbient);
+        gl.uniform3fv(litU.uGroundColor, viewPalette.groundAmbient);
+        gl.uniform3fv(litU.uFogColor, viewPalette.fogColor);
+        gl.uniform3fv(litU.uAccentColor, viewPalette.accent);
         gl.uniform1f(litU.uFogNear, 42.0);
         gl.uniform1f(litU.uFogFar, 250.0);
         gl.uniform1f(litU.uTime, time);
@@ -2918,10 +2982,10 @@
 
         // Main sky-track deck
         if(hasBend())drawBend();else{
-        drawMesh(meshes.box, m4TRS(0, -0.55, -110, 0, 0, 0, 16.4, 0.9, 270), [0.16, 0.15, 0.24], [0,0,0], 0.34, 0.55, 1.0, 1.0);
+        drawMesh(meshes.box, m4TRS(0, -0.55, -110, 0, 0, 0, 16.4, 0.9, 270), sunrise?[.44,.32,.38]:[0.16, 0.15, 0.24], [0,0,0], 0.34, 0.55, 1.0, 1.0);
         // Sculpted chamfered side rails
-        drawMesh(meshes.box, m4TRS(-8.35, -0.1, -110, 0, 0, 0, 0.55, 0.45, 270), [0.28, 0.25, 0.36], curBiome.accent.map(v => v * 0.28), 0.25, 0.8);
-        drawMesh(meshes.box, m4TRS(8.35, -0.1, -110, 0, 0, 0, 0.55, 0.45, 270), [0.28, 0.25, 0.36], curBiome.accent.map(v => v * 0.28), 0.25, 0.8);
+        drawMesh(meshes.box, m4TRS(-8.35, -0.1, -110, 0, 0, 0, 0.55, 0.45, 270), [0.28, 0.25, 0.36], viewPalette.accent.map(v => v * 0.28), 0.25, 0.8);
+        drawMesh(meshes.box, m4TRS(8.35, -0.1, -110, 0, 0, 0, 0.55, 0.45, 270), [0.28, 0.25, 0.36], viewPalette.accent.map(v => v * 0.28), 0.25, 0.8);
 
         }
         // Each gantry is oriented perpendicular to the local centerline.
@@ -2931,7 +2995,7 @@
           drawMesh(meshes.box, m4TRS(l[0], l[1], l[2], 0, yaw, 0.14, 1.4, 24, 1.8), [0.24, 0.20, 0.30], [0,0,0], 0.65, 0.2);
           drawMesh(meshes.box, m4TRS(r[0], r[1], r[2], 0, yaw, -0.14, 1.4, 24, 1.8), [0.24, 0.20, 0.30], [0,0,0], 0.65, 0.2);
           // Luminous top crossbar beam
-          drawMesh(meshes.box, m4TRS(beam[0], beam[1], beam[2], 0, yaw, 0, 20.5, 0.72, 1.2), [0.32, 0.28, 0.40], curBiome.accent.map(v => v * 0.35), 0.32, 0.55);
+          drawMesh(meshes.box, m4TRS(beam[0], beam[1], beam[2], 0, yaw, 0, 20.5, 0.72, 1.2), [0.32, 0.28, 0.40], viewPalette.accent.map(v => v * 0.35), 0.32, 0.55);
         }
 
         // Distant floating islands
@@ -3084,7 +3148,7 @@
             drawMesh(meshes.box, m4TRS(e.x, 0.12, e.z, 0, 0, 0, 2.35, 0.16, 2.35), [0.95, 0.28, 0.40], [1.15, 0.22, 0.34], 0.25, 0.4);
             glowBillboards.push({ x: e.x, y: 6.0 * sc, z: e.z, s: 2.4, r: 1.0, g: 0.32, b: 0.42, a: 0.58 });
           } else if (e.type === 'gate') {
-            const col = e.hit ? [0.4, 1.1, 0.9] : curBiome.accent;
+            const col = e.hit ? [0.4, 1.1, 0.9] : viewPalette.accent;
             drawMesh(meshes.torus, m4TRS(e.x, e.y, e.z, 0, e.yaw, time * 0.9, 1.0, 1.0, 1.0), [0.85, 0.88, 0.95], col.map(v => v * 0.85), 0.18, 0.85);
             glowBillboards.push({ x: e.x, y: e.y, z: e.z, s: 7.4, r: col[0], g: col[1], b: col[2], a: e.hit ? 0.12 : 0.22 });
           }
@@ -3100,7 +3164,7 @@
           drawMesh(meshes.box,m4TRS(mark[0],mark[1],mark[2],0,hd+Math.PI/4,0,.86,.026,.86),
             [.018,.033,.052],[0,0,0],.89,.03);
         }
-        drawMesh(meshes.glider,gliderMat,[.13,.22,.31],hullEmit,.66,.12);
+        drawMesh(meshes.glider,gliderMat,sunrise?[.78,.85,.94]:[.13,.22,.31],hullEmit,.66,.12);
         drawMesh(meshes.canopy,gliderMat,[.15,.33,.46],[.035,.11,.17],.37,.30);
 
         const flicker=reducedMotion?1:1+Math.sin(juiceClock*45)*.08;
