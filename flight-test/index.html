@@ -1,0 +1,920 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>苍穹跃迁 · 轻辅助飞行体验</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#142138;color:#f3f9ff;font:15px system-ui,"Microsoft YaHei",sans-serif}button{font:inherit;cursor:pointer;color:inherit}button:focus-visible{outline:3px solid #ffe1a0;outline-offset:3px}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#frame{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+.bar{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin:15px}.badge,.data,.touch button{border:1px solid #9bb5c977;background:#0b2031ed;padding:8px 10px}.badge{font-weight:800;letter-spacing:.07em}.badge small,.data small{color:#a9c6da;display:block;font-size:10px;letter-spacing:.09em}.data{text-align:right;font-variant-numeric:tabular-nums}.data strong{color:#fff2c6;font-size:23px;line-height:1.18}.data .hull{color:#a4f0df;margin-top:4px;display:block}
+#prompt{position:fixed;z-index:3;top:19%;left:50%;transform:translateX(-50%);padding:9px 13px;min-height:38px;max-width:91vw;width:max-content;background:#0b2031f2;border:1px solid #bdcbd6;border-left:4px solid #d4e6f4;box-shadow:0 4px 14px #0005;color:#f1f8ff;font-size:clamp(14px,2.6vw,20px);font-weight:800;pointer-events:none;text-align:center}
+#prompt[hidden]{display:none}#prompt[data-style=warn]{border-color:#ffca69;color:#fff0c6}#prompt[data-style=good]{border-color:#89e3cb;color:#bbffeb}
+.touch{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:9px}.touch button{pointer-events:auto;user-select:none;touch-action:none;min-height:47px;min-width:70px;color:#e9fbff;font-size:18px;font-weight:850;border-radius:3px}.touch button:active{background:#27576c}.touch small{align-self:center;color:#fff;font-size:11px;text-shadow:0 1px 4px #000;background:#102236b9;padding:5px;white-space:nowrap}
+.sheet{position:fixed;inset:0;display:none;z-index:4;align-items:center;justify-content:center;background:#081b2bbb;overflow:auto;padding:14px}
+[data-stage=ready] #ready,[data-stage=result] #result,[data-stage=error] #error{display:flex}[data-stage]:not([data-stage=flight]) #telemetry,[data-stage]:not([data-stage=flight]) .touch{visibility:hidden}
+.panel{width:min(95vw,610px);max-height:100%;overflow:auto;background:#102538f5;border:1px solid #9fb9cc;border-top:4px solid #edcc87;box-shadow:0 18px 85px #05111aaa;padding:clamp(17px,4vw,30px)}
+.tag{color:#b7e9df;font-weight:700;letter-spacing:.18em;font-size:11px;margin-bottom:5px}h1,h2,p{margin:0}h1{font-size:clamp(28px,8vw,51px);line-height:1.06}h2{font-size:clamp(25px,6vw,39px);line-height:1.12}p{color:#cbe0ed;line-height:1.5;margin:10px 0}
+.actions{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-top:12px}.actions button{border:1px solid #abc2d4;background:#20394e;text-align:left;padding:8px 10px;font-weight:780;min-height:44px}.actions button:first-child{border-color:#ffd695;background:#ffd695;color:#1b2530}.actions button span{display:block;font-size:11px;font-weight:500;margin-top:3px}.results{table-layout:fixed;border-collapse:collapse;text-align:center;width:100%;font-variant-numeric:tabular-nums;margin-top:12px}.results th,.results td{border-bottom:1px solid #7396a55e;padding:6px 2px;font-size:13px}.results td:first-child{text-align:left}.results [data-selected=true]{color:#f7dca2}.fine{font-size:12px;color:#c6dfed;margin-top:11px}
+.risk{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse,transparent 44%,#ffb35682);opacity:0;transition:opacity 180ms}.risk.on{opacity:1}
+@media(max-width:440px){.bar{margin:9px}.badge,.data{padding:6px 8px}.data strong{font-size:18px}#prompt{top:18%}.touch button{min-width:64px}.panel{width:100%}}
+@media(max-height:430px){.panel{padding:11px 17px}.tag{margin:0}p{margin:5px 0}.actions{margin-top:8px}.results{margin-top:5px}.results td,.results th{padding:3px 2px}.bar{margin:6px}#prompt{top:21%}}
+@media(prefers-reduced-motion:reduce){.risk{transition:none}}
+
+#ready .panel{width:min(95vw,650px)}.assist-choice{margin-top:13px}.assist-choice #startC{grid-column:1/-1}
+.assist-choice #startA{border:1px solid #abc2d4;background:#20394e;color:#f3f9ff}
+#assistHint{margin:0;padding:0;color:#bde5db;font-size:13px}.results td:first-child{min-width:90px}.results th span{white-space:nowrap}
+@media(max-width:460px){.results th,.results td{font-size:11px}.results td:first-child{min-width:0}#ready .panel{width:100%}}
+</style>
+<body data-stage="ready">
+<canvas id="scene" aria-label="飞行航道"></canvas><div class="risk" id="risk"></div>
+<div id="frame"><header class="bar"><div class="badge">苍穹跃迁<small>弯道飞感对照</small></div><div class="data" id="telemetry"><strong id="velocity"></strong> km/h<span id="armor" class="hull"></span><small id="flightMode"></small></div></header>
+<div class="touch"><button id="turnLeft" type="button" aria-label="左转">◀</button><small>按住转向</small><button id="turnRight" type="button" aria-label="右转">▶</button></div></div>
+<div id="prompt" hidden role="status" aria-live="polite"></div>
+<div class="sheet" id="ready"><section class="panel"><div class="tag">SOLARIS DRIFT / 弯道训练</div><h1>照自己的路线飞</h1><p>同一条 15 秒弯道。沿灯带转入右弯，出弯后再对准右侧光环。</p>
+<p id="assistHint">轻辅助只在你转向时帮你收住一点，放手不会替你转。</p>
+<div class="actions assist-choice"><button id="startC" autofocus>开始飞行 · 轻辅助开<span>你负责转弯；快擦边或松手时，横向移动会收得更快。</span></button><button id="startB">关轻辅助 · 手飞<span>相同航道，保留原横向惯性。</span></button><button id="startA">旧版对照 · 辅助滑行<span>航道带着你转，左右调位置。</span></button></div>
+<div class="fine">方向键 / A、D / 按住画面下方按钮。R 重飞；2 零辅助、3 轻辅助、1 旧版。</div></section></div>
+<div class="sheet" id="result"><section class="panel"><div class="tag">同一条航道 / 飞行记录</div><h2 id="outcome"></h2><p id="debrief"></p>
+<table class="results" aria-label="最近一次的 A/B 飞行数据"><thead><tr><th scope="col">最近一趟</th><th scope="col"><span>C · 轻辅</span></th><th scope="col"><span>B · 手飞</span></th><th scope="col"><span>A · 旧版</span></th></tr></thead><tbody id="rows"></tbody></table>
+<div class="actions"><button id="redo">重飞当前版　R</button><button id="swap">换无辅助</button></div><div class="fine">同页保留每种飞法最近一趟。Esc 返回选择，可切换原版滑行。</div></section></div>
+<div class="sheet" id="error"><div class="panel"><h2>浏览器未能启动 3D</h2><p>请下载 HTML 后，用开启硬件加速的 Chrome 或 Edge 直接打开。</p></div></div>
+<script>(() => {
+const canvas=document.getElementById("scene"), gl=canvas.getContext("webgl",{antialias:true,alpha:false});if(!gl){ document.body.dataset.stage="error";return }
+      function v3Sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+      function v3Cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+      function v3Dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+      function v3Norm(a) {
+        const l = Math.hypot(a[0], a[1], a[2]) || 1;
+        return [a[0] / l, a[1] / l, a[2] / l];
+      }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+      function lerp3(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+      function clamp(v, mn, mx) { return v < mn ? mn : v > mx ? mx : v; }
+
+      function m4Identity() {
+        return new Float32Array([1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1]);
+      }
+
+      function m4Mul(a, b) {
+        const o = new Float32Array(16);
+        for (let c = 0; c < 4; c++) {
+          for (let r = 0; r < 4; r++) {
+            o[c * 4 + r] =
+              a[0 * 4 + r] * b[c * 4 + 0] +
+              a[1 * 4 + r] * b[c * 4 + 1] +
+              a[2 * 4 + r] * b[c * 4 + 2] +
+              a[3 * 4 + r] * b[c * 4 + 3];
+          }
+        }
+        return o;
+      }
+
+      function m4Perspective(fovRad, aspect, near, far) {
+        const f = 1 / Math.tan(fovRad * 0.5);
+        const nf = 1 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, 2 * far * near * nf, 0
+        ]);
+      }
+
+      function m4LookAt(eye, target, up) {
+        const z = v3Norm(v3Sub(eye, target));
+        const x = v3Norm(v3Cross(up, z));
+        const y = v3Cross(z, x);
+        return new Float32Array([
+          x[0], y[0], z[0], 0,
+          x[1], y[1], z[1], 0,
+          x[2], y[2], z[2], 0,
+          -v3Dot(x, eye), -v3Dot(y, eye), -v3Dot(z, eye), 1
+        ]);
+      }
+
+      // Fast TRS (Translate -> RotY -> RotX -> RotZ -> Scale)
+      function m4TRS(tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+        const cy = Math.cos(ry), syR = Math.sin(ry);
+        const cx = Math.cos(rx), sxR = Math.sin(rx);
+        const cz = Math.cos(rz), szR = Math.sin(rz);
+
+        const m00 = (cy * cz + syR * sxR * szR) * sx;
+        const m01 = (cx * szR) * sx;
+        const m02 = (-syR * cz + cy * sxR * szR) * sx;
+
+        const m10 = (-cy * szR + syR * sxR * cz) * sy;
+        const m11 = (cx * cz) * sy;
+        const m12 = (syR * szR + cy * sxR * cz) * sy;
+
+        const m20 = (syR * cx) * sz;
+        const m21 = (-sxR) * sz;
+        const m22 = (cy * cx) * sz;
+
+        return new Float32Array([
+          m00, m01, m02, 0,
+          m10, m11, m12, 0,
+          m20, m21, m22, 0,
+          tx, ty, tz, 1
+        ]);
+      }
+
+      // ============================================================
+      // SHADER COMPILATION
+      // ============================================================
+      function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.error('Shader error:', gl.getShaderInfoLog(s));
+        }
+        return s;
+      }
+
+      function createProgram(vs, fs) {
+        const p = gl.createProgram();
+        gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+        gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          console.error('Program link error:', gl.getProgramInfoLog(p));
+        }
+        return p;
+      }
+
+      // --- 1. Atmospheric Sky Dome Shader ---
+      const skyVS = `
+        attribute vec2 aPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = aPos;
+          gl_Position = vec4(aPos, 0.9999, 1.0);
+        }
+      `;
+      const skyFS = `
+        precision highp float;
+        varying vec2 vUv;
+        uniform vec3 uCamRight, uCamUp, uCamFwd;
+        uniform float uTanHalfFov, uAspect, uTime, uAuroraMix;
+        uniform vec3 uZenith, uMidSky, uHorizon, uSunColor, uSunDir;
+
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+        float fbm(vec2 p) {
+          float v = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p = p * 2.04 + vec2(1.7, 9.2);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          vec3 rd = normalize(uCamFwd + uCamRight * (vUv.x * uAspect * uTanHalfFov) + uCamUp * (vUv.y * uTanHalfFov));
+          float h = clamp(rd.y, -0.2, 1.0);
+
+          // Multi-stop atmospheric sky gradient
+          vec3 sky = mix(uHorizon, uMidSky, smoothstep(-0.02, 0.28, h));
+          sky = mix(sky, uZenith, smoothstep(0.22, 0.82, h));
+
+          // Solar disc + Mie scattering glow
+          float sunDot = max(dot(rd, normalize(uSunDir)), 0.0001);
+          float haloWide = pow(sunDot, 5.0) * 0.42;
+          float haloTight = pow(sunDot, 42.0) * 0.65;
+          float disc = smoothstep(0.9968, 0.9985, sunDot) * 1.9;
+          sky += uSunColor * (haloWide + haloTight + disc);
+
+          // Layered drifting sky clouds
+          if (rd.y > 0.015) {
+            vec2 cuv = rd.xz / (rd.y + 0.16) * 0.72 + vec2(0.0, uTime * 0.06);
+            float cl = fbm(cuv);
+            float clMask = smoothstep(0.42, 0.78, cl) * smoothstep(0.015, 0.18, rd.y) * smoothstep(0.92, 0.35, rd.y);
+            vec3 clLit = mix(uMidSky * 1.15, uSunColor * 1.25, pow(sunDot, 2.2) * 0.75 + 0.25);
+            sky = mix(sky, clLit, clMask * 0.52);
+
+            // Subtle aurora curtains in Teal biome
+            if (uAuroraMix > 0.01) {
+              float wave = sin(rd.x * 5.2 + uTime * 0.55 + sin(rd.z * 3.0) * 1.2);
+              float band = exp(-pow((rd.y - (0.34 + 0.06 * wave)) * 7.5, 2.0));
+              float shimmer = 0.55 + 0.45 * sin(rd.x * 16.0 - uTime * 1.1 + fbm(rd.xz * 4.0) * 4.0);
+              vec3 aurCol = mix(vec3(0.18, 0.95, 0.76), vec3(0.55, 0.45, 1.0), smoothstep(0.28, 0.44, rd.y));
+              sky += aurCol * band * shimmer * uAuroraMix * 0.52;
+            }
+
+            // Crisp faint stars near zenith
+            float starGrid = hash(floor(rd.xz / (rd.y + 0.1) * 140.0));
+            float stars = smoothstep(0.9965, 0.9998, starGrid) * smoothstep(0.22, 0.75, rd.y);
+            sky += vec3(0.9, 0.94, 1.0) * stars * (0.35 + uAuroraMix * 0.45);
+          } else {
+            // Mirror soft mist below horizon
+            sky = mix(uHorizon * 0.9, uZenith * 0.42, clamp(-rd.y * 4.5, 0.0, 1.0));
+          }
+
+          // Horizon glow band
+          sky += uSunColor * exp(-abs(rd.y) * 9.5) * 0.22;
+
+          // ACES filmic tone map
+          sky = (sky * (2.51 * sky + 0.03)) / (sky * (2.43 * sky + 0.59) + 0.14);
+          gl_FragColor = vec4(pow(clamp(sky, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+        }
+      `;
+
+      // --- 2. Main PBR-Lite Lit Geometry Shader (Fresnel + Hemisphere + ACES) ---
+      const litVS = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        uniform mat4 uProj, uView, uModel;
+        varying vec3 vWorldPos;
+        varying vec3 vNorm;
+        void main() {
+          vec4 wp = uModel * vec4(aPos, 1.0);
+          vWorldPos = wp.xyz;
+          vNorm = normalize((uModel * vec4(aNorm, 0.0)).xyz);
+          gl_Position = uProj * uView * wp;
+        }
+      `;
+      const litFS = `
+        precision highp float;
+        varying vec3 vWorldPos;
+        varying vec3 vNorm;
+        uniform vec3 uCamPos, uColor, uEmissive;
+        uniform float uRoughness, uMetallic, uAlpha, uGridMode, uTime, uSpeedScroll;
+        uniform vec3 uSunDir, uSunColor, uSkyColor, uGroundColor, uFogColor, uAccentColor;
+        uniform float uFogNear, uFogFar;
+
+        void main() {
+          vec3 N = normalize(vNorm);
+          vec3 V = normalize(uCamPos - vWorldPos);
+          // Handle double-sided thin wings gracefully
+          if (dot(N, V) < 0.0) N = -N;
+          vec3 L = normalize(uSunDir);
+          vec3 H = normalize(L + V);
+
+          // Hemisphere ambient + wrapped diffuse
+          float hemi = N.y * 0.5 + 0.5;
+          vec3 ambient = mix(uGroundColor, uSkyColor, hemi) * (0.58 + 0.16 * (1.0 - uMetallic));
+          float diff = max(dot(N, L), 0.0);
+          float specPow = mix(96.0, 10.0, uRoughness);
+          float spec = pow(max(dot(N, H), 0.0001), specPow) * mix(0.28, 1.15, 1.0 - uRoughness);
+          float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.2);
+
+          vec3 baseCol = uColor;
+          vec3 emit = uEmissive;
+
+          // Procedural luminous track chevron/lane markings
+          if (uGridMode > 0.5) {
+            float zFlow = vWorldPos.z - uSpeedScroll;
+            float stripe = smoothstep(0.46, 0.50, abs(fract(zFlow * 0.065) - 0.5));
+            float laneL = smoothstep(0.08, 0.0, abs(abs(vWorldPos.x) - 2.45));
+            float edge = smoothstep(7.45, 7.95, abs(vWorldPos.x));
+            float chevron = smoothstep(0.86, 0.96, sin((zFlow * 0.24) + abs(vWorldPos.x) * 0.55));
+            emit += uAccentColor * (laneL * 0.34 + edge * 1.15 + stripe * 0.16 + chevron * 0.26 * (1.0 - smoothstep(1.2, 6.2, abs(vWorldPos.x))));
+            baseCol *= 0.92 + 0.08 * sin(zFlow * 0.12);
+          }
+
+          vec3 lit = baseCol * (ambient + uSunColor * diff * 1.08);
+          lit += mix(uSunColor, baseCol, uMetallic * 0.65) * spec;
+          lit += mix(uSkyColor, uAccentColor, 0.52) * fresnel * (0.48 + uMetallic * 0.42);
+          lit += emit;
+
+          // Aerial perspective distance + subtle low-altitude mist
+          float dist = length(vWorldPos - uCamPos);
+          float fogFactor = clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
+          fogFactor = fogFactor * fogFactor;
+          float heightMist = exp(-max(vWorldPos.y + 16.0, 0.0) * 0.12) * 0.38;
+          float totalFog = clamp(fogFactor + heightMist * 0.45, 0.0, 1.0);
+
+          vec3 col = mix(lit, uFogColor, totalFog);
+          col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+          gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), uAlpha);
+        }
+      `;
+
+      // --- 3. Shimmering Cloud-Sea Floor Shader ---
+      const seaVS = `
+        attribute vec3 aPos;
+        uniform mat4 uProj, uView;
+        uniform float uScroll, uTime;
+        varying vec3 vWorldPos;
+        varying float vWave;
+        void main() {
+          vec3 wp = aPos;
+          float wz = wp.z - uScroll;
+          float w = sin(wp.x * 0.09 + uTime * 0.8) * cos(wz * 0.065 + uTime * 0.5) * 1.45
+                  + sin((wp.x + wz) * 0.14 - uTime * 0.9) * 0.55;
+          wp.y += w;
+          vWave = w;
+          vWorldPos = wp;
+          gl_Position = uProj * uView * vec4(wp, 1.0);
+        }
+      `;
+      const seaFS = `
+        precision highp float;
+        varying vec3 vWorldPos;
+        varying float vWave;
+        uniform vec3 uCamPos, uSunDir, uSunColor, uSeaDeep, uSeaCrest, uFogColor;
+        void main() {
+          vec3 V = normalize(uCamPos - vWorldPos);
+          vec3 L = normalize(uSunDir);
+          vec3 N = normalize(vec3(-vWave * 0.14, 1.0, -vWave * 0.09));
+          vec3 H = normalize(L + V);
+          float spec = pow(max(dot(N, H), 0.0001), 48.0) * 1.45;
+          float fres = pow(max(1.0 - max(dot(N, V), 0.0), 0.0001), 3.6);
+          vec3 col = mix(uSeaDeep, uSeaCrest, clamp(vWave * 0.35 + 0.5, 0.0, 1.0));
+          col = mix(col, uFogColor, fres * 0.65);
+          col += uSunColor * spec;
+          float dist = length(vWorldPos - uCamPos);
+          float fog = clamp((dist - 55.0) / 220.0, 0.0, 1.0);
+          col = mix(col, uFogColor, fog * fog);
+          col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+          gl_FragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+        }
+      `;
+
+      // --- 4. Additive Billboard Glow / Particle / Trail Shader ---
+      const glowVS = `
+        attribute vec3 aPos;
+        attribute vec2 aUv;
+        attribute vec4 aColor;
+        uniform mat4 uProj, uView;
+        varying vec2 vUv;
+        varying vec4 vColor;
+        void main() {
+          vUv = aUv;
+          vColor = aColor;
+          gl_Position = uProj * uView * vec4(aPos, 1.0);
+        }
+      `;
+      const glowFS = `
+        precision mediump float;
+        varying vec2 vUv;
+        varying vec4 vColor;
+        uniform float uMode; // 0 = soft radial halo, 1 = solid ribbon alpha
+        void main() {
+          float a = vColor.a;
+          if (uMode < 0.5) {
+            float d = length(vUv * 2.0 - 1.0);
+            float core = exp(-d * d * 5.2);
+            float halo = max(0.0, 1.0 - d);
+            a *= (core * 0.9 + halo * halo * 0.38);
+          }
+          gl_FragColor = vec4(vColor.rgb * a, a);
+        }
+      `;
+
+      const skyProg = createProgram(skyVS, skyFS);
+      const litProg = createProgram(litVS, litFS);
+      const seaProg = createProgram(seaVS, seaFS);
+      const glowProg = createProgram(glowVS, glowFS);
+
+      // Uniform lookup helper
+      function getUniforms(prog, names) {
+        const map = {};
+        for (const n of names) map[n] = gl.getUniformLocation(prog, n);
+        return map;
+      }
+
+      const skyU = getUniforms(skyProg, ['uCamRight', 'uCamUp', 'uCamFwd', 'uTanHalfFov', 'uAspect', 'uTime', 'uAuroraMix', 'uZenith', 'uMidSky', 'uHorizon', 'uSunColor', 'uSunDir']);
+      const litU = getUniforms(litProg, ['uProj', 'uView', 'uModel', 'uCamPos', 'uColor', 'uEmissive', 'uRoughness', 'uMetallic', 'uAlpha', 'uGridMode', 'uTime', 'uSpeedScroll', 'uSunDir', 'uSunColor', 'uSkyColor', 'uGroundColor', 'uFogColor', 'uAccentColor', 'uFogNear', 'uFogFar']);
+      const seaU = getUniforms(seaProg, ['uProj', 'uView', 'uScroll', 'uTime', 'uCamPos', 'uSunDir', 'uSunColor', 'uSeaDeep', 'uSeaCrest', 'uFogColor']);
+      const glowU = getUniforms(glowProg, ['uProj', 'uView', 'uMode']);
+
+      // ============================================================
+      // PROCEDURAL GEOMETRY BUILDER (Crisp Flat-Faceted & Smooth Normals)
+      // ============================================================
+      function makeMesh(positions, normals) {
+        const posBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+        const normBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+        return { posBuf, normBuf, count: positions.length / 3 };
+      }
+
+      function pushTri(pos, norm, a, b, c, customN = null) {
+        const n = customN || v3Norm(v3Cross(v3Sub(b, a), v3Sub(c, a)));
+        pos.push(...a, ...b, ...c);
+        norm.push(...n, ...n, ...n);
+      }
+
+      function pushQuad(pos, norm, a, b, c, d) {
+        pushTri(pos, norm, a, b, c);
+        pushTri(pos, norm, a, c, d);
+      }
+
+      // Box
+      function buildBox(w = 1, h = 1, d = 1) {
+        const x = w * 0.5, y = h * 0.5, z = d * 0.5;
+        const p = [], n = [];
+        pushQuad(p, n, [-x,-y,z], [x,-y,z], [x,y,z], [-x,y,z]);
+        pushQuad(p, n, [x,-y,-z], [-x,-y,-z], [-x,y,-z], [x,y,-z]);
+        pushQuad(p, n, [-x,y,z], [x,y,z], [x,y,-z], [-x,y,-z]);
+        pushQuad(p, n, [-x,-y,-z], [x,-y,-z], [x,-y,z], [-x,-y,z]);
+        pushQuad(p, n, [x,-y,z], [x,-y,-z], [x,y,-z], [x,y,z]);
+        pushQuad(p, n, [-x,-y,-z], [-x,-y,z], [-x,y,z], [-x,y,-z]);
+        return makeMesh(p, n);
+      }
+
+      // Faceted Octahedron (Solar Prism)
+      function buildOcta(r = 1, h = 1.45) {
+        const p = [], n = [];
+        const top = [0, h, 0], bot = [0, -h, 0];
+        const ring = [[r,0,0], [0,0,r], [-r,0,0], [0,0,-r]];
+        for (let i = 0; i < 4; i++) {
+          const a = ring[i], b = ring[(i + 1) % 4];
+          pushTri(p, n, top, b, a);
+          pushTri(p, n, bot, a, b);
+        }
+        return makeMesh(p, n);
+      }
+
+      // Tapered Crystal Obelisk / Floating Island Spire
+      function buildObelisk(rBot = 1, rTop = 0.25, h = 5.5, sides = 6) {
+        const p = [], n = [];
+        const bot = [], top = [];
+        for (let i = 0; i < sides; i++) {
+          const ang = (i / sides) * Math.PI * 2;
+          bot.push([Math.cos(ang) * rBot, 0, Math.sin(ang) * rBot]);
+          top.push([Math.cos(ang) * rTop, h * 0.78, Math.sin(ang) * rTop]);
+        }
+        const tip = [0, h, 0];
+        const centerBot = [0, 0, 0];
+        for (let i = 0; i < sides; i++) {
+          const j = (i + 1) % sides;
+          pushQuad(p, n, bot[i], bot[j], top[j], top[i]);
+          pushTri(p, n, top[i], top[j], tip);
+          pushTri(p, n, centerBot, bot[j], bot[i]);
+        }
+        return makeMesh(p, n);
+      }
+
+      // Architectural Torus Ring (Boost Gate)
+      function buildTorus(R = 3.2, r = 0.28, segU = 28, segV = 8) {
+        const p = [], n = [];
+        function pt(u, v) {
+          const cu = Math.cos(u), su = Math.sin(u);
+          const cv = Math.cos(v), sv = Math.sin(v);
+          return [(R + r * cv) * cu, (R + r * cv) * su, r * sv];
+        }
+        for (let i = 0; i < segU; i++) {
+          const u0 = (i / segU) * Math.PI * 2;
+          const u1 = ((i + 1) / segU) * Math.PI * 2;
+          for (let j = 0; j < segV; j++) {
+            const v0 = (j / segV) * Math.PI * 2;
+            const v1 = ((j + 1) / segV) * Math.PI * 2;
+            pushQuad(p, n, pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1));
+          }
+        }
+        return makeMesh(p, n);
+      }
+
+      // Sculpted Hero Origami Glider (Hull + Swept Wings + Tail Fins)
+      function buildGliderBody() {
+        const p = [], n = [];
+        const nose = [0, 0.06, -2.15];
+        const canopyTop = [0, 0.48, -0.35];
+        const ridgeTail = [0, 0.28, 1.35];
+        const bellyFront = [0, -0.18, -0.55];
+        const bellyTail = [0, -0.14, 1.38];
+        const sideL = [-0.62, 0.0, 0.35];
+        const sideR = [0.62, 0.0, 0.35];
+        const rearL = [-0.46, 0.02, 1.42];
+        const rearR = [0.46, 0.02, 1.42];
+        // Upper fuselage
+        pushTri(p, n, nose, sideL, canopyTop);
+        pushTri(p, n, nose, canopyTop, sideR);
+        pushTri(p, n, canopyTop, sideL, rearL);
+        pushTri(p, n, canopyTop, rearL, ridgeTail);
+        pushTri(p, n, canopyTop, ridgeTail, rearR);
+        pushTri(p, n, canopyTop, rearR, sideR);
+        // Lower fuselage
+        pushTri(p, n, nose, bellyFront, sideL);
+        pushTri(p, n, nose, sideR, bellyFront);
+        pushTri(p, n, bellyFront, bellyTail, rearL);
+        pushTri(p, n, bellyFront, rearL, sideL);
+        pushTri(p, n, bellyFront, rearR, bellyTail);
+        pushTri(p, n, bellyFront, sideR, rearR);
+        // Rear cap
+        pushTri(p, n, ridgeTail, rearL, bellyTail);
+        pushTri(p, n, ridgeTail, bellyTail, rearR);
+        // Swept main wings
+        const wlRoot = [-0.52, -0.02, -0.25];
+        const wlTip = [-2.28, 0.14, 1.18];
+        const wlBack = [-0.44, 0.0, 1.24];
+        pushTri(p, n, wlRoot, wlTip, wlBack);
+        const wrRoot = [0.52, -0.02, -0.25];
+        const wrTip = [2.28, 0.14, 1.18];
+        const wrBack = [0.44, 0.0, 1.24];
+        pushTri(p, n, wrRoot, wrBack, wrTip);
+        // Twin angled stabilizers
+        pushTri(p, n, [-0.46, 0.05, 0.55], [-0.88, 0.72, 1.52], [-0.44, 0.08, 1.38]);
+        pushTri(p, n, [0.46, 0.05, 0.55], [0.44, 0.08, 1.38], [0.88, 0.72, 1.52]);
+        return makeMesh(p, n);
+      }
+
+      function buildGliderCanopy() {
+        const p = [], n = [];
+        const f = [0, 0.18, -1.22], top = [0, 0.53, -0.25], b = [0, 0.34, 0.55];
+        const l = [-0.34, 0.22, -0.15], r = [0.34, 0.22, -0.15];
+        pushTri(p, n, f, l, top);
+        pushTri(p, n, f, top, r);
+        pushTri(p, n, top, l, b);
+        pushTri(p, n, top, b, r);
+        return makeMesh(p, n);
+      }
+
+      // Cloud Sea Plane
+      function buildSeaPlane() {
+        const sizeX = 240, sizeZ = 310, nx = 44, nz = 48;
+        const pos = [];
+        for (let z = 0; z < nz; z++) {
+          const z0 = 32 - (z / nz) * sizeZ;
+          const z1 = 32 - ((z + 1) / nz) * sizeZ;
+          for (let x = 0; x < nx; x++) {
+            const x0 = -sizeX * 0.5 + (x / nx) * sizeX;
+            const x1 = -sizeX * 0.5 + ((x + 1) / nx) * sizeX;
+            pos.push(x0, -17.5, z0, x1, -17.5, z0, x1, -17.5, z1);
+            pos.push(x0, -17.5, z0, x1, -17.5, z1, x0, -17.5, z1);
+          }
+        }
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+        return { buf, count: pos.length / 3 };
+      }
+
+      const meshes = {
+        box: buildBox(1, 1, 1),
+        octa: buildOcta(0.65, 1.05),
+        obelisk: buildObelisk(1.05, 0.32, 6.0, 6),
+        island: buildObelisk(1.0, 0.65, 1.0, 7),
+        torus: buildTorus(2.9, 0.22, 28, 8),
+        glider: buildGliderBody(),
+        canopy: buildGliderCanopy(),
+        sea: buildSeaPlane()
+      };
+
+      const quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+
+      // Dynamic buffer for additive glow halos, particles & wingtip contrails
+      const dynPosBuf = gl.createBuffer();
+      const dynUvBuf = gl.createBuffer();
+      const dynColBuf = gl.createBuffer();
+
+      // ============================================================
+      // BIOMES (Shifting Atmospheric Color Palettes)
+      // ============================================================
+      const BIOMES = [
+        {
+          name: '暮金峡谷 · AMBER DUSK',
+          zenith: [0.09, 0.08, 0.24],
+          midSky: [0.68, 0.32, 0.42],
+          horizon: [1.05, 0.64, 0.38],
+          sunColor: [1.35, 0.92, 0.56],
+          sunDir: [0.16, 0.19, -0.96],
+          fogColor: [0.95, 0.58, 0.40],
+          skyAmbient: [0.72, 0.56, 0.68],
+          groundAmbient: [0.22, 0.16, 0.28],
+          accent: [1.15, 0.76, 0.35],
+          seaDeep: [0.12, 0.09, 0.22],
+          seaCrest: [0.58, 0.34, 0.46],
+          aurora: 0.0
+        },
+        {
+          name: '极光汐境 · TEAL AURORA',
+          zenith: [0.03, 0.08, 0.20],
+          midSky: [0.08, 0.36, 0.54],
+          horizon: [0.26, 0.80, 0.78],
+          sunColor: [0.82, 1.22, 1.15],
+          sunDir: [-0.22, 0.21, -0.95],
+          fogColor: [0.22, 0.68, 0.72],
+          skyAmbient: [0.36, 0.76, 0.82],
+          groundAmbient: [0.08, 0.18, 0.28],
+          accent: [0.32, 1.18, 0.92],
+          seaDeep: [0.03, 0.14, 0.24],
+          seaCrest: [0.16, 0.58, 0.68],
+          aurora: 1.0
+        },
+        {
+          name: '绯曜晨光 · ROSE DAWN',
+          zenith: [0.14, 0.22, 0.52],
+          midSky: [0.86, 0.42, 0.56],
+          horizon: [1.15, 0.82, 0.62],
+          sunColor: [1.42, 1.08, 0.78],
+          sunDir: [0.25, 0.24, -0.94],
+          fogColor: [1.02, 0.72, 0.60],
+          skyAmbient: [0.88, 0.68, 0.78],
+          groundAmbient: [0.24, 0.18, 0.32],
+          accent: [1.22, 0.55, 0.72],
+          seaDeep: [0.20, 0.16, 0.34],
+          seaCrest: [0.76, 0.48, 0.62],
+          aurora: 0.2
+        }
+      ];
+
+
+      const posLoc = gl.getAttribLocation(litProg, 'aPos');
+      const normLoc = gl.getAttribLocation(litProg, 'aNorm');
+      const skyPosLoc = gl.getAttribLocation(skyProg, 'aPos');
+      const seaLoc = gl.getAttribLocation(seaProg, 'aPos');
+      const gPosLoc = gl.getAttribLocation(glowProg, 'aPos');
+      const gUvLoc = gl.getAttribLocation(glowProg, 'aUv');
+      const gColLoc = gl.getAttribLocation(glowProg, 'aColor');
+      function bindMesh(mesh) {
+        
+        
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
+        gl.enableVertexAttribArray(posLoc);
+        gl.vertexAttribPointer(posLoc, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normBuf);
+        gl.enableVertexAttribArray(normLoc);
+        gl.vertexAttribPointer(normLoc, 3, gl.FLOAT, false, 0, 0);
+      }
+
+      function drawMesh(mesh, model, color, emissive = [0,0,0], rough = 0.42, metal = 0.25, alpha = 1.0, gridMode = 0.0) {
+        bindMesh(mesh);
+        gl.uniformMatrix4fv(litU.uModel, false, model);
+        gl.uniform3fv(litU.uColor, color);
+        gl.uniform3fv(litU.uEmissive, emissive);
+        gl.uniform1f(litU.uRoughness, rough);
+        gl.uniform1f(litU.uMetallic, metal);
+        gl.uniform1f(litU.uAlpha, alpha);
+        gl.uniform1f(litU.uGridMode, gridMode);
+        gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+      }
+
+      const $=s=>document.getElementById(s), risk=$('risk'), prompt=$('prompt');
+      const clamp2=(x,a,b)=>Math.max(a,Math.min(b,x)), BASE=16.05, CURVE0=75, CURVE1=150, CHECK=158, RING=202, END=226;
+      const HALF=6.2, INNER=5.45, RING_X=21.85, RADIUS=2.55;
+      let stage='ready',variant='C',width=1,height=1,time=0,flight=null,results={A:null,B:null,C:null},left=false,right=false;
+      const pointers=new Map(), curBiome=BIOMES[0];
+      function course(z){const u=clamp2((z-CURVE0)/(CURVE1-CURVE0),0,1);return 19*(1-Math.cos(Math.PI*u))/2}
+      function preflight(){return {x:0,z:0,v:BASE,vx:0,bank:0,sec:0,hull:3,hits:0,contactUntil:0,flashUntil:0,boostUntil:0,
+        cueUntil:0,cuePriority:0,cue:'',class:'',approach:false,saw:false,checked:false,controls:0,ring:null,exit:null,min:BASE,steeredAt:-Infinity,attenuated:0,softHint:false}}
+      flight=preflight();
+      function cue(text,style='normal',d=2.4,pri=1){
+        if(flight.sec<flight.cueUntil&&(pri<flight.cuePriority||text===flight.cue))return;
+        Object.assign(flight,{cue:text,class:style,cuePriority:pri,cueUntil:flight.sec+d});
+        prompt.textContent=text;prompt.dataset.style=style;prompt.hidden=false;
+      }
+      function change(s){stage=s;document.body.dataset.stage=s;left=right=false;pointers.clear();}
+      function begin(v){
+        variant=v;flight=preflight();change('flight');risk.classList.remove('on');
+        $('flightMode').textContent=({A:'A · 旧版辅助滑行',B:'B · 手飞无辅助',C:'C · 手飞轻辅助'})[v];
+        cue('先看前方灯带 · 右弯后有光环','normal',3.5);hud();
+      }
+      $('startC').onclick=()=>begin('C');$('startA').onclick=()=>begin('A');$('startB').onclick=()=>begin('B');$('redo').onclick=()=>begin(variant);$('swap').onclick=()=>begin(variant==='C'?'B':'C');
+      function hud(){
+        $('velocity').textContent=Math.round(flight.v*3.6);
+        $('armor').textContent='机体 '+flight.hull+' / 3';
+        risk.classList.toggle('on',flight.sec<flight.flashUntil);
+        if(flight.sec>=flight.cueUntil)prompt.hidden=true;
+      }
+      function finish(){
+        if(stage!=='flight')return;
+        const good=flight.ring===true;
+        results[variant]={gate:good,v:Math.round((flight.exit??flight.v)*3.6),h:flight.hull,t:flight.sec,e:Math.round(flight.v*3.6),clean:flight.clean};
+        $('outcome').textContent=good?(flight.hits?'蹭边后，仍穿过光环':'干净穿环'):'没穿过光环';
+        $('debrief').textContent=good?(flight.hits?'你把飞行线拉回来了。留意速度和机体，下趟可晚一点转。':'这趟你对准了出弯后的光环。现在可以用另一种飞法跑一下。'):(flight.hits?'碰边之后仍可以拉回来。出弯后，看右侧光环再调整。':'从弯里出来后，终点环偏右；不转向不会自动穿环。');
+        $('swap').textContent=variant==='C'?'关辅助再飞':'开轻辅助再飞';
+        const mods=['C','B','A'];
+        $('rows').innerHTML=[['穿环',r=>r.gate?'通过':'错过'],['出弯速度',r=>r.v+' km/h'],['机体',r=>r.h+' / 3'],['用时',r=>r.t.toFixed(2)+' 秒']].map(([k,val])=>'<tr><td>'+k+'</td>'+mods.map(m=>'<td data-selected="'+(m===variant)+'">'+(results[m]?val(results[m]):'尚未飞')+'</td>').join('')+'</tr>').join('');
+        change('result');prompt.hidden=true;risk.classList.remove('on');
+        $('redo').focus({preventScroll:true});
+      }
+      window.addEventListener('keydown',e=>{
+        if(['ArrowLeft','ArrowRight','KeyA','KeyD','Digit1','Digit2','Digit3','KeyR','Escape'].includes(e.code))e.preventDefault();
+        if(!e.repeat&&e.code==='Digit1')begin('A');if(!e.repeat&&e.code==='Digit2')begin('B');if(!e.repeat&&e.code==='Digit3')begin('C');
+        if(!e.repeat&&e.code==='KeyR')begin(variant);
+        if(!e.repeat&&e.code==='Escape'){change('ready');flight=preflight();prompt.hidden=true;risk.classList.remove('on');}
+        if(stage==='flight'){if(e.code==='ArrowLeft'||e.code==='KeyA')left=true;if(e.code==='ArrowRight'||e.code==='KeyD')right=true}
+      });
+      window.addEventListener('keyup',e=>{if(e.code==='ArrowLeft'||e.code==='KeyA')left=false;if(e.code==='ArrowRight'||e.code==='KeyD')right=false;});
+      window.addEventListener('blur',()=>{left=right=false;pointers.clear()});
+      for(const [id,dir] of [['turnLeft',-1],['turnRight',1]]){
+        const btn=$(id);
+        btn.addEventListener('pointerdown',e=>{if(stage!=='flight')return;e.preventDefault();btn.setPointerCapture(e.pointerId);pointers.set(e.pointerId,dir)});
+        for(const e of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(e,f=>pointers.delete(f.pointerId));
+      }
+      function sim(dt){
+        if(stage!=='flight')return;
+        const f=flight,pz=f.z;f.sec+=dt;
+        const raw=(right?1:0)-(left?1:0)+[...pointers.values()].reduce((a,b)=>a+b,0);
+        const steer=Math.sign(raw);if(steer)f.steeredAt=f.sec;if(steer&&pz>CURVE0-4&&pz<CURVE1+15)f.controls+=dt;
+        f.v=lerp(f.v,f.boostUntil>f.sec?BASE+4.65:BASE,1-Math.exp(-dt*(f.contactUntil>f.sec?.7:2.1)));
+        f.z+=f.v*dt;
+        const k=variant==='A';
+        if(k)f.x+=course(f.z)-course(pz);
+        let aim=steer*(k?7.8:8.3),drag=k?13:steer?5.1:4.25;
+        if(variant==='C' && f.sec-f.steeredAt<=.62){
+          const o=f.x-course(f.z),side=Math.sign(o),bendSpeed=(course(f.z)-course(pz))/dt;
+          // Only trim the player's outward command. The gain remains positive,
+          // so continuous wrong steering still reaches and hits the boundary.
+          // No center seeking, no waypoint tracking, no ring attraction.
+          if(steer===side&&steer && side*(aim-bendSpeed)>0){
+            const edge=clamp2((Math.abs(o)-3.32)/(INNER-3.32),0,1);
+            const reduce=.72*edge*edge*(3-2*edge);
+            aim*=1-reduce;
+            if(reduce>.17){
+              f.attenuated+=dt;if(reduce>.32)drag=Math.max(drag,8.2);
+              if(!f.softHint && f.attenuated>.23){
+                f.softHint=true;cue('△ 靠近边线 · 松一点方向','normal',1.65,2);
+              }
+            }
+          }
+          if(!steer)drag=7.3;
+        }
+        f.vx=lerp(f.vx,aim,1-Math.exp(-dt*drag));
+        f.x+=f.vx*dt;
+        f.bank=lerp(f.bank, -(k ? steer*.20 : f.vx*.064),1-Math.exp(-dt*7));
+        const offset=f.x-course(f.z);
+        if(Math.abs(offset)>INNER){
+          f.x=course(f.z)+Math.sign(offset)*(f.sec>=f.contactUntil?INNER-.83:INNER-.18);
+          f.vx=0;
+          if(f.sec>=f.contactUntil){f.hits++;f.hull=Math.max(0,f.hull-1);f.v*=.70;f.min=Math.min(f.v,f.min);f.contactUntil=f.sec+1.6;f.flashUntil=f.sec+.27;
+            cue('⚠ 蹭到边线 · 往灯带方向带一点','warn',2.15,3)}
+        }
+        if(!f.approach&&f.z>=52){f.approach=true;cue('右弯在前 · 沿灯带转','normal',2.65,1)}
+        if(!f.saw&&f.z>=117){f.saw=true;cue('快出弯了 · 看向右侧光环','normal',2.1,1)}
+        if(!f.checked&&f.z>=CHECK){
+          f.checked=true;const aligned=Math.abs(f.x-(course(f.z)+1.85))<=2.7&&Math.abs(f.vx)<4.4;
+          f.clean=aligned&&f.hits===0&&f.controls>.24;
+          if(f.clean){f.boostUntil=f.sec+2.55;f.v+=3.55;f.exit=f.v;cue('✓ 出弯顺了 · 保持方向穿环','good',2.35,4);}
+          else {f.exit=f.v;if(aligned&&f.hits)cue('✓ 已拉回航线 · 前方穿环','good',2.45,4);
+          else cue('光环靠右 · 出弯后对过去','normal',2.0,2);}
+        }
+        if(f.ring===null&&f.z>=RING){
+          f.ring=Math.abs(f.x-RING_X)<=RADIUS;
+          if(f.ring)cue('✓ 穿环成功','good',1.65,5);
+          else cue('⚠ 错过光环 · 可重飞','warn',1.65,5);
+        }
+        if(f.z>=END){finish();return}
+      }
+      function resize(){width=innerWidth;height=innerHeight;const d=Math.min(devicePixelRatio||1,1.5,Math.sqrt(1650000/(width*height)));canvas.width=Math.max(1,Math.round(width*d));canvas.height=Math.max(1,Math.round(height*d));gl.viewport(0,0,canvas.width,canvas.height)}
+      addEventListener('resize',resize);resize();
+
+      function render() {
+        const aspect = width / Math.max(1, height);
+        const fovDeg = Math.max(54,Math.min(74,61+(1-aspect)*10+(flight.v-16)*.24));
+        const fovRad = fovDeg * Math.PI / 180;
+        const tanHalfFov = Math.tan(fovRad * 0.5);
+
+        const sx=0;
+        const sy=0;
+        const camX=flight.x+(course(flight.z)-flight.x)*.16;
+        const camY=5.15;
+        const camZ=11.6;
+        const camPos = [camX, camY, camZ];
+        const target=[camX*.37+course(flight.z+28)*.63,1.05,-32.0];
+        const up = [-flight.bank*.055,1,0];
+
+        const camFwd = v3Norm(v3Sub(target, camPos));
+        const camRight = v3Norm(v3Cross(camFwd, up));
+        const camUp = v3Cross(camRight, camFwd);
+
+        const proj = m4Perspective(fovRad, aspect, 0.5, 340.0);
+        const view = m4LookAt(camPos, target, up);
+
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.disable(gl.CULL_FACE);
+
+        // 1. Atmospheric Sky Dome
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        gl.useProgram(skyProg);
+        gl.disableVertexAttribArray(1);
+        gl.disableVertexAttribArray(2);
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+        
+        gl.enableVertexAttribArray(skyPosLoc);
+        gl.vertexAttribPointer(skyPosLoc, 2, gl.FLOAT, false, 0, 0);
+        gl.uniform3fv(skyU.uCamRight, camRight);
+        gl.uniform3fv(skyU.uCamUp, camUp);
+        gl.uniform3fv(skyU.uCamFwd, camFwd);
+        gl.uniform1f(skyU.uTanHalfFov, tanHalfFov);
+        gl.uniform1f(skyU.uAspect, aspect);
+        gl.uniform1f(skyU.uTime, time);
+        gl.uniform1f(skyU.uAuroraMix, curBiome.aurora);
+        gl.uniform3fv(skyU.uZenith, curBiome.zenith);
+        gl.uniform3fv(skyU.uMidSky, curBiome.midSky);
+        gl.uniform3fv(skyU.uHorizon, curBiome.horizon);
+        gl.uniform3fv(skyU.uSunColor, curBiome.sunColor);
+        gl.uniform3fv(skyU.uSunDir, curBiome.sunDir);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        // 2. Shimmering Cloud-Sea Plane
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.useProgram(seaProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, meshes.sea.buf);
+        
+        gl.enableVertexAttribArray(seaLoc);
+        gl.vertexAttribPointer(seaLoc, 3, gl.FLOAT, false, 0, 0);
+        gl.uniformMatrix4fv(seaU.uProj, false, proj);
+        gl.uniformMatrix4fv(seaU.uView, false, view);
+        gl.uniform1f(seaU.uScroll, flight.z);
+        gl.uniform1f(seaU.uTime, time);
+        gl.uniform3fv(seaU.uCamPos, camPos);
+        gl.uniform3fv(seaU.uSunDir, curBiome.sunDir);
+        gl.uniform3fv(seaU.uSunColor, curBiome.sunColor);
+        gl.uniform3fv(seaU.uSeaDeep, curBiome.seaDeep);
+        gl.uniform3fv(seaU.uSeaCrest, curBiome.seaCrest);
+        gl.uniform3fv(seaU.uFogColor, curBiome.fogColor);
+        gl.drawArrays(gl.TRIANGLES, 0, meshes.sea.count);
+
+        // 3. Lit 3D World Geometry
+        gl.useProgram(litProg);
+        gl.uniformMatrix4fv(litU.uProj, false, proj);
+        gl.uniformMatrix4fv(litU.uView, false, view);
+        gl.uniform3fv(litU.uCamPos, camPos);
+        gl.uniform3fv(litU.uSunDir, curBiome.sunDir);
+        gl.uniform3fv(litU.uSunColor, curBiome.sunColor);
+        gl.uniform3fv(litU.uSkyColor, curBiome.skyAmbient);
+        gl.uniform3fv(litU.uGroundColor, curBiome.groundAmbient);
+        gl.uniform3fv(litU.uFogColor, curBiome.fogColor);
+        gl.uniform3fv(litU.uAccentColor, curBiome.accent);
+        gl.uniform1f(litU.uFogNear, 42.0);
+        gl.uniform1f(litU.uFogFar, 250.0);
+        gl.uniform1f(litU.uTime, time);
+        gl.uniform1f(litU.uSpeedScroll, flight.z);
+
+        // Physical, continuously curved corridor in the same world coordinates as steering.
+        const f=flight, rb=RB, at=Math.floor(f.z/3)*3-11;
+        const pathMat=m4Identity(), dark=[.14,.20,.34], bronze=[.86,.48,.27], red=[.96,.36,.21], ice=[.43,.82,.75], ink=[.09,.13,.22];
+        let j=0;
+        const slices=61, vert=(x,y,z)=>{rb[j++]=x;rb[j++]=y;rb[j++]=z;}
+        function ribbon(offset,width,y, base,em){
+          j=0;
+          for(let k=0;k<slices;k++){
+            const a=at+k*3,b=a+3,x=course(a)+offset,q=course(b)+offset;
+            vert(x-width,y,f.z-a);vert(x+width,y,f.z-a);vert(q+width,y,f.z-b);
+            vert(x-width,y,f.z-a);vert(q+width,y,f.z-b);vert(q-width,y,f.z-b);
+          }
+          gl.bindBuffer(gl.ARRAY_BUFFER,roadMesh.posBuf); gl.bufferSubData(gl.ARRAY_BUFFER,0,rb);
+          drawMesh(roadMesh,pathMat,base,em,.64,.28);
+        }
+        ribbon(0,HALF,-.15,dark,[.035,.065,.105]);
+        for(const sign of [-1,1]){
+          ribbon(sign*HALF,.14,.035,bronze,[.59,.23,.12]);
+          ribbon(sign*(HALF-.78),.038,-.09,ink,[.24,.13,.09]);
+        }
+        const box=(x,y,z,sx,sy,sz,c,e,b=0)=>drawMesh(meshes.box,m4TRS(x,y,z,0,0,b,sx,sy,sz),c,e,.51,.28);
+        for(let s=Math.max(0,Math.floor((f.z-12)/7)*7);s<=f.z+140;s+=7){
+          const x=course(s),z=f.z-s;
+          box(x,-.07,z,.11,.09,2.5,ice,[.09,.31,.34]);
+          for(const side of [-1,1])box(x+side*(HALF+.06),.12,z,.35,.18,.65,bronze,[.85,.52,.27],0);
+        }
+        for(let s=24;s<380;s+=24){
+          const z=f.z-s;if(z>14||z<-185)continue;
+          const x=course(s);
+          for(const sign of [-1,1]){
+            const px=x+sign*(18+10*Math.cos(s*.117+sign));
+            drawMesh(meshes.obelisk,m4TRS(px,-8,z,0,s*.03,0,3.4+2*Math.sin(s+sign),3.2,4.0),[.27,.25,.36],[.01,.01,.02],.82,.08);
+            box(px,-8,z,4,2,6,[.44,.29,.33],[.06,.03,.03]);
+          }
+        }
+        const gz=f.z-RING;
+        if(gz<8&&gz>-175){
+          const ringColor=f.ring===true?[.15,1.3,.90]:f.ring===false?[1,.51,.25]:[.28,1.03,.91];
+          drawMesh(meshes.torus,m4TRS(RING_X,2.35,gz,0,0,0,.83,.83,.65),[.66,.81,.88],ringColor,.28,.55);
+          for(const sign of [-1,1]){
+            box(RING_X+sign*2.85,.57,gz,.32,1.42,.55,ink,[.08,.26,.31]);
+            box(RING_X+sign*2.88,1.31,gz,.45,.20,.53,ice,ringColor);
+          }
+        }
+        const bob=1.39+Math.sin(time*3.5)*.09,b=flight.bank;
+        const craft=m4TRS(f.x,bob,0,0,0,b,.98,.98,.98);
+        const emit=f.sec<f.flashUntil?[.40,.12,.09]:f.sec<f.boostUntil?[.14,.64,.50]:[.10,.16,.28];
+        drawMesh(meshes.glider,craft,[.91,.94,.99],emit,.22,.68);
+        drawMesh(meshes.canopy,craft,[.16,.38,.58],[.24,.51,.81],.12,.8);
+        // Tiny engine streak geometry gives acceleration feedback without screen blur.
+        const long=f.sec<f.boostUntil?2.7:.94;
+        for(const j of [-1,1])box(f.x+j*.34,bob+j*Math.sin(b)*.33,1.1+long*.28,.089,.058,long,[.35,.77,.92],f.sec<f.boostUntil?[.33,1.1,.78]:[.22,.75,.96],b);
+      }
+      const RB=new Float32Array(61*6*3);
+      const roadMesh=makeMesh(RB, Array.from({length:RB.length},(_,i)=>i%3===1?1:0));
+      gl.bindBuffer(gl.ARRAY_BUFFER,roadMesh.posBuf);gl.bufferData(gl.ARRAY_BUFFER,RB,gl.DYNAMIC_DRAW);
+      gl.clearColor(.18,.25,.34,1);
+      let previous=performance.now(),acc=0,next=0;
+      function loop(now){
+        const dt=Math.max(0,Math.min(.08,(now-previous)/1000));previous=now;
+        if(!document.hidden){
+          time+=dt;acc+=dt;
+          while(acc>=1/120){sim(1/120);acc-=1/120}
+          if(stage==='flight'&&now>=next){hud();next=now+50}
+          render();
+        }else acc=0;
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+
+})();</script></body></html>
