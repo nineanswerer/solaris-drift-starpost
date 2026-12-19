@@ -1520,9 +1520,9 @@
         });
         const coaching=$('resultCoaching'), target=status.findIndex(v=>v!=='lit');
         const recap='本局擦边 '+nearMiss+' 次 · 跃迁破障 '+stats.shattered+' 根';
-        const next=target<0?'':status[target]==='empty'?'下次先拾黄晶，再穿双环。':status[target]==='aim'?'对准青环，错过可补两次。':'下一站 '+STATIONS[target].name+'：留意青环方向提示。';
+        const next=target<0?'':status[target]==='empty'?'下次先拾黄晶，再穿双环。':status[target]==='aim'?'对准青环，错过可补两次。':'下一站 '+STATIONS[target].name+'：留意青环方向。';
         coaching.hidden=!mail;coaching.textContent=mail?recap+'。':'';
-        if(mail&&next){if(status[target]==='aim'){const hint=document.createElement('span');hint.className='retry-aim';hint.textContent=next;coaching.append(document.createElement('br'),hint);}else coaching.append(next);}
+        if(mail&&next){if(status[target]==='aim'||status[target]==='unreached'){const hint=document.createElement('span');hint.className='retry-aim';hint.textContent=next;coaching.append(document.createElement('br'),hint);}else coaching.append(next);}
 
         $('retryBtn').textContent=mail?'再飞这条航线':'再飞一次';
       }
