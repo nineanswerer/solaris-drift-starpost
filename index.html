@@ -209,7 +209,7 @@
       <div class="skill-grid">
         <button id="magnetBtn" type="button" title="Q：吸引邻近黄菱，独立冷却 7.5 秒"><strong><span class="skill-symbol" aria-hidden="true">◇</span>吸磁</strong><small><kbd>Q </kbd>就绪 · 补芯</small></button>
         <button id="guardBtn" type="button" title="E：挡一次撞击，独立冷却 11 秒"><strong><span class="skill-symbol" aria-hidden="true">⬡</span>护罩</strong><small><kbd>E </kbd>就绪 · 抵撞</small></button>
-        <button id="dashBtn" type="button" title="空格：提速并能撞碎红柱，消耗 100%"><strong><span class="skill-symbol" aria-hidden="true">↗</span>跃迁</strong><small><kbd>空格 </kbd>100% · 破障</small></button>
+        <button id="dashBtn" type="button" title="空格：提速并能撞碎红柱，消耗 100%"><strong><span class="skill-symbol" aria-hidden="true">↗</span>跃迁</strong><small><kbd>空格 </kbd><span id="warpHudState">蓄能中</span></small></button>
       </div>
       <button id="dashBtnMobile" type="button" hidden><span id="dashBarMobile"></span></button>
     </section>
@@ -1685,10 +1685,11 @@
         return ({magnet:magnetTime,guard:guardTime,dash:dashTimer,airbrake:airbrakeTime,sidestep:sidestepTime,stabilize:stableTime,tune:tuneTime})[k]||0;
       }
       function cooldownFor(k){return Math.max(0,(skillReadyAt[k]||0)-flightTime);}
+      const warpChargeReady=()=>dashEnergy+1e-8>=GAME_BALANCE.skills.warp.cost/GAME_BALANCE.energy.max;
       function denyReason(k){
         if(k==='dash'){
           if(dashTimer>0)return '跃迁进行中';
-          if(dashEnergy+1e-8<GAME_BALANCE.skills.warp.cost/GAME_BALANCE.energy.max)return '跃迁需要 100% 能量';
+          if(!warpChargeReady())return '跃迁需要 100% 能量';
           return '';
         }
         const cd=cooldownFor(k);
@@ -1722,7 +1723,14 @@
       }
 
       function updateSkillHud(){
-        const pct=Math.min(100,Math.floor(dashEnergy*100+.0001));
+
+        const charged=warpChargeReady();
+        const pct=charged?100:clamp(Math.floor(dashEnergy*100),0,99);
+        const status=dashTimer>0?'跃迁中':charged?'就绪 · 可破障':'蓄能中';
+        const statusLabel=$('warpHudState');
+        if(statusLabel.textContent!==status)statusLabel.textContent=status;
+        const tip=dashTimer>0?'跃迁进行中：可撞碎红柱':charged?'跃迁就绪：空格或点击释放':'蓄能中：能量满格后才能跃迁';
+        if(dashBtn.title!==tip)dashBtn.title=tip;
         energyVal.textContent=pct+'%';energyMeter.setAttribute('aria-valuenow',String(pct));
         dashBar.style.width=pct+'%';dashBarMobile.style.width=pct+'%';
         for(const [button,ability] of [[magnetBtn,equip[0]],[guardBtn,equip[1]],[dashBtn,'dash']]){
@@ -1872,11 +1880,11 @@
         if(state!=='playing'){banner.hidden=true;return}
         const fresh=dashTimer>0?{kind:'good',text:'跃迁中：红柱可以直接撞碎'}:primaryNotice&&primaryNotice.until>flightTime?primaryNotice:null;
         const plain=$('routeCue').textContent;
-        const kind=(mode==='mail'&&flightTime>=73&&flightTime<77&&dashTimer<=0)?(dashEnergy>=1?'good':'warn'):fresh?fresh.kind:plain.startsWith('空舱')?'warn':'info';
+        const kind=(mode==='mail'&&flightTime>=73&&flightTime<77&&dashTimer<=0)?(warpChargeReady()?'good':'warn'):fresh?fresh.kind:plain.startsWith('空舱')?'warn':'info';
         const hazard=fresh?.kind==='warn';
         const corridor=mode==='mail'&&flightTime>=73&&flightTime<77;
         const text=corridor&&dashTimer<=0
-          ?(dashEnergy>=1?(matchMedia('(pointer:coarse)').matches?'点跃迁：破障　｜　右侧光带：绕行':'空格：跃迁破障　｜　右侧光带：绕行'):'沿右侧光带绕过红墙')
+          ?(warpChargeReady()?(matchMedia('(pointer:coarse)').matches?'点跃迁：破障　｜　右侧光带：绕行':'空格：跃迁破障　｜　右侧光带：绕行'):'沿右侧光带绕过红墙')
           :forkCue>=0&&dashTimer<=0?(hazard?fresh.text:''):fresh?fresh.text:plain;
         banner.hidden=!text||(beaconCue&&dashTimer<=0&&!corridor&&fresh?.kind!=='warn'&&fresh?.kind!=='good');
         if(text!==bannerText.textContent)bannerText.textContent=text;
@@ -2052,7 +2060,7 @@
       function triggerDash() {
         if (state !== 'playing') return;
         const {cost,duration}=GAME_BALANCE.skills.warp;
-        if(dashEnergy+1e-8<cost/GAME_BALANCE.energy.max||dashTimer>0)return;
+        if(!warpChargeReady()||dashTimer>0)return;
         addWarpEnergy(-cost);dashTimer=duration;
         if(!showJuice('warpStart',{x:player.x,y:player.y,at:world})){shake=Math.max(shake,.38);sfxDash();}
         postNotice('跃迁中：红柱可以直接撞碎','good',5,duration);
