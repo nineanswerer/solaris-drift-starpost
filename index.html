@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>苍穹跃迁：逐步解锁版</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>苍穹跃迁：最后一班星邮</title>
 <style>
 :root{color-scheme:dark;--ink:#101c28;--dark:#101b27;--paper:#f8f4e9;--mist:#c3d1da;--amber:#ffe08c;--mint:#94f0e1;--red:#fc7773;--line:#d9e9f34d;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#0d1722;color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}canvas{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}button{font:inherit;color:inherit;touch-action:manipulation;cursor:pointer}button:focus-visible{outline:2px solid var(--mint);outline-offset:3px}button:active{filter:brightness(.9)}.hidden{display:none!important}.mono,kbd,.mini,.ticket-meta,#scoreVal,#speedVal,#titleBest,.total strong,.result-metrics dd{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -124,6 +124,19 @@
 #resultTraining{margin:12px 0 6px;padding:8px 10px;border-left:2px solid #91e8d7;background:#102f3b;color:#cef7ef;font-size:12px;line-height:1.5}
 @media(max-width:540px){.training-next{font-size:12px}#unlockToast{top:auto;bottom:125px;left:10px}}
 @media(max-height:430px) and (min-width:541px){#unlockToast{top:auto;bottom:48px;left:8px}}
+
+/* Flight instrument: one main message, under telemetry and above course geometry. */
+#routeCue,#skillCue,#callout{display:none!important}
+#flightNotice{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px auto 0;width:max-content;max-width:min(86vw,530px);min-height:34px;padding:6px 10px;border:1px solid #c9ddeb92;border-left:4px solid #bad7eb;border-radius:2px;background:#0b1b2bf5;color:#f5fbff;box-shadow:0 5px 14px #0005;font-size:clamp(13px,2.9vw,17px);font-weight:735;line-height:1.25;text-align:left;pointer-events:none}
+#flightNotice[hidden]{display:none}
+#flightNotice .notice-symbol{flex:none;display:grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:2px;font-weight:850;font-size:13px;line-height:1}
+#flightNotice[data-kind=warn]{border-color:#f5bf61;color:#ffe5ab}
+#flightNotice[data-kind=good]{border-color:#7ed7c0;color:#cbfff0}
+#flightNotice[data-kind=warn] .notice-symbol{border-radius:50%}
+#assistTitle,#assistPause{font:700 12px/1.2 inherit;font-family:inherit;font-weight:750;font-size:12px;padding:7px 9px;border:1px solid #9fb5c47d;border-radius:2px;background:#142e42;color:#dfecf6;min-height:38px;cursor:pointer}
+#assistTitle[aria-pressed=true],#assistPause[aria-pressed=true]{border-color:#8fdccd;color:#ccfff1}#assistTitle{margin:6px 0 0}#assistPause{margin-top:10px;width:100%}
+@media(max-width:420px){#flightNotice{gap:6px;margin-top:7px;padding:5px 8px;min-height:32px;max-width:calc(100% - 10px)}#flightNotice .notice-symbol{width:19px;height:19px}}
+@media(max-height:435px){#flightNotice{margin-top:4px;padding-block:3px}}
 </style>
 
 </head>
@@ -166,9 +179,10 @@
         </div>
       </section>
     </div>
-    <div id="routeCue"></div>
+    <div id="flightNotice" role="status" aria-live="polite" aria-atomic="true" hidden><span class="notice-symbol" aria-hidden="true"></span><span class="notice-text"></span></div>
+    <div id="routeCue" aria-hidden="true"></div>
     <section id="skillRack" aria-label="共用飞行能量和技能">
-      <div id="skillCue" role="status" aria-live="polite"></div>
+      <div id="skillCue" aria-hidden="true"></div>
       <div class="skill-head"><span>飞行能量 · 三招共用</span><strong id="skillEnergyVal">100%</strong></div>
       <div id="skillEnergyMeter" class="meter" role="progressbar" aria-label="飞行能量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="dashBar"></span></div>
       <div class="skill-grid">
@@ -180,7 +194,7 @@
     </section>
     <div id="unlockToast" role="status" aria-live="polite" hidden></div>
   </div>
-  <div id="callout"><div id="calloutText"></div></div>
+  <div id="callout" aria-hidden="true"><div id="calloutText"></div></div>
 
   <div id="titleOverlay" class="overlay fade-panel">
     <div class="cover-shell">
@@ -204,6 +218,7 @@
           </button>
 
           <div id="trainingCover"></div>
+          <button id="assistTitle" type="button" aria-pressed="true" title="你仍需自己转向。接近边线时稍收横移，松手更快收住。">飞行轻辅助：开</button>
           <div id="titleBest" class="hidden">星邮纪录 <strong id="titleBestVal">0</strong></div>
         </section>
         <aside class="route-sheet" aria-label="任务航路图：起飞后点亮三座航灯，抵达终点">
@@ -245,6 +260,7 @@
       <div class="ticket-meta"><span>飞行仪表 / 暂停</span><b>STANDBY</b></div>
       <h2>飞行暂停</h2>
       <p>你可以从原处继续，或重新起飞。</p>
+      <button id="assistPause" type="button" aria-pressed="true" title="开关轻辅助。关闭后恢复原操纵手感。">飞行轻辅助：开</button>
       <div class="ticket-actions">
         <button id="resumeBtn" class="action action-primary" type="button"><span>继续飞行</span><b aria-hidden="true">↗</b></button>
         <button id="restartFromPauseBtn" class="action action-alt" type="button">重新起飞</button>
@@ -1153,7 +1169,11 @@
           entities.push({...p,y:p.type==='prism'?1.5:2.25,z:world-p.at,rot:0,hit:false});
         }
       }
-      function radio(text,dur=2.3){receipt=text;receiptUntil=flightTime+dur; nextHud=0;}
+      function radio(text,dur=2.3){
+        receipt=text;receiptUntil=flightTime+dur;nextHud=0;
+        if(/未收到|空舱/.test(text))postNotice(text,'warn',3,Math.max(1.9,dur));
+        else if(/收到|修复|已接入/.test(text))postNotice(text,'good',3,Math.max(1.9,dur));
+      }
       const bell=(notes)=>notes.forEach(([f,t])=>{if(!audioCtx||muted||!masterGain)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain(),n=audioCtx.currentTime+t;
         o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.13,n+.012);
         g.gain.exponentialRampToValueAtTime(.0001,n+.5);o.connect(g);g.connect(masterGain);o.start(n);o.stop(n+.52)});
@@ -1192,7 +1212,7 @@
         $('missionProgress').style.width=(mail?clamp(world/END*100,0,100):((distance%950)/9.5))+'%';
         $('missionLabel').textContent=mail?'最后一班星邮':'自由航行';
         if($('cargoTag')){$('cargoTag').textContent=mail?(cargo?'光芯 · 已装载':'空舱 · 拾金菱补芯'):'无尽航线';$('cargoTag').classList.toggle('empty',mail&&!cargo)}
-        if(!mail){$('objectiveDistance').textContent=Math.floor(distance)+' m';$('routeCue').textContent=flightTime<6?'穿金环提速 · 金菱续连击 · 冲刺可击碎红柱':'';return}
+        if(!mail){$('objectiveDistance').textContent=Math.floor(distance)+' m';$('routeCue').textContent=flightTime<6?'穿金环加速；拾金菱攒能量':'';paintNotice();return}
         const next=STATIONS.findIndex((s,i)=>!lit[i]&&!missed[i]);
         let target=next>=0?STATIONS[next].name:'归港',dist=next>=0?STATIONS[next].base:END;
         if(next>=0 && world>=dist)dist=STATIONS[next].base+(PICKS.find(v=>STATIONS[next].base+v>=world)??385);
@@ -1200,15 +1220,15 @@
         $('objectiveDistance').textContent=target+' · '+Math.max(0,Math.round((dist-world)*.42))+' m';
         const close=next>=0?STATIONS[next].base-world:Infinity;
         let cue='';
-        if (fork!=null) cue='前方分岔　← 十字检修　｜　闪电特快 →';
+        if (fork!=null) cue='← 左边检修护盾　｜　右边提速多得分 →';
         else if(receiptUntil>flightTime)cue=receipt;
-        else if(flightTime<5)cue='雾港等一枚光芯。沿金菱飞，带芯穿过青色双环。';
-        else if(next>=0&&close<310)cue=cargo?'对准青色双环穿过，不必按键。':'沿金菱补充光芯，再穿青色双环。';
+        else if(flightTime<5)cue='前往雾港：穿过青色双环送光芯。';
+        else if(next>=0&&close<310)cue=cargo?'对准青色双环飞过去，不用按键。':'空舱：先拾黄色晶体，再穿青环。';
         else if(expressUntil>world)cue='特快区　金菱 ×3 · 红柱可用冲刺撞碎';
         else if(repairUntil>world)cue='检修区　速度降低 · 备战下一航站';
         else if(next<0)cue='前方为晨光跑道，保持航向归港。';
         else cue='下一站：'+target+'　｜　收集金菱，避开红柱。';
-        $('routeCue').textContent=cue;
+        $('routeCue').textContent=cue;paintNotice();
       }
       function missionReport(){
         const n=lit.filter(Boolean).length, mail=mode==='mail';
@@ -1230,6 +1250,8 @@
       const magnetBtn=$('magnetBtn'),guardBtn=$('guardBtn'),skillCue=$('skillCue'),energyVal=$('skillEnergyVal'),energyMeter=$('skillEnergyMeter');
       function announceSkill(text,seconds=1.45){
         skillCue.textContent=text;skillMessageUntil=flightTime+seconds;
+        const kind=/成功|挡住|回收 \+|兑现 \+/.test(text)?'good':/需要|不足|需 \d|先等|先向|低于|结束/.test(text)?'warn':'info';
+        postNotice(text,kind,kind==='good'?3:2,Math.max(seconds,1.8));
       }
       const MODULES={
         magnet:{name:'吸磁',ico:'◇',cost:.40,short:'吸黄菱',desc:'1.65 秒内把邻近黄菱拉近；不能代替穿环。',c:'#c1b5ff'},
@@ -1496,7 +1518,7 @@
         vx: 0,
         y: 1.35,
         bank: 0,
-        pitch: 0
+        pitch: 0, yaw:0
       };
 
       const trailL = [];
@@ -1521,16 +1543,59 @@
         titleBestVal.textContent = record('mail').toLocaleString();
       }
 
-      let calloutTimeout = null;
-      function showCallout(text, secs = 1.1) {
-        calloutText.textContent = text;
-        callout.style.opacity = '1';
-        callout.style.transform = 'translate(-50%, 0) scale(1)';
-        clearTimeout(calloutTimeout);
-        calloutTimeout = setTimeout(() => {
-          callout.style.opacity = '0';
-          callout.style.transform = 'translate(-50%, -10px) scale(0.96)';
-        }, secs * 1000);
+      let calloutTimeout=null;
+      const ASSIST_KEY='sd_flight_assist_v1';
+      let assistOn=safeGet(ASSIST_KEY)!=='0',intentAt=-Infinity,assistHintAt=-Infinity,dangerHintAt=-Infinity,lastDanger=null,primaryNotice=null;
+      const banner=$('flightNotice'),bannerText=banner.querySelector('.notice-text'),bannerIcon=banner.querySelector('.notice-symbol');
+      function postNotice(text,kind='info',rank=2,span=1.85){
+        if(state!=='playing'||!text)return;
+        if(primaryNotice&&primaryNotice.until>flightTime&&(primaryNotice.rank>rank||(primaryNotice.rank===rank&&primaryNotice.text===text)))return;
+        primaryNotice={text,kind,rank,until:flightTime+span};
+        paintNotice();
+      }
+      function paintNotice(){
+        if(state!=='playing'){banner.hidden=true;return}
+        const fresh=primaryNotice&&primaryNotice.until>flightTime?primaryNotice:null;
+        const plain=$('routeCue').textContent;
+        const kind=fresh?fresh.kind:plain.startsWith('空舱')?'warn':'info';
+        const text=fresh?fresh.text:plain;
+        banner.hidden=!text;
+        if(text!==bannerText.textContent)bannerText.textContent=text;
+        if(banner.dataset.kind!==kind){banner.dataset.kind=kind;bannerIcon.textContent=kind==='warn'?'!':kind==='good'?'✓':'›';}
+      }
+      function showCallout(text,secs=1.1){
+        calloutText.textContent=text;
+        const kind=/点亮|加速|破障/.test(text)?'good':'info';
+        postNotice(text,kind,kind==='good'?3:1,Math.max(1.65,secs));
+      }
+      function toggleAssist(){
+        assistOn=!assistOn;safeSet(ASSIST_KEY,assistOn?'1':'0');paintAssist();
+        intentAt=-Infinity;
+      }
+      function paintAssist(){
+        for(const b of [$('assistTitle'),$('assistPause')]){
+          b.setAttribute('aria-pressed',String(assistOn));b.textContent='飞行轻辅助：'+(assistOn?'开':'关');
+        }
+      }
+      function assistSteer(aim){
+        if(Math.abs(aim)>1.6)intentAt=flightTime;
+        const off=Math.abs(player.x),out=Math.sign(player.x)===Math.sign(aim);
+        if(!assistOn||!out||Math.abs(aim)<1.6||off<5.35)return aim;
+        const f=clamp((off-5.35)/(TRACK_HALF-5.35),0,1);
+        const reduction=.67*f*f*(3-2*f);
+        if(reduction>.36&&flightTime>assistHintAt+5){
+          assistHintAt=flightTime;
+          postNotice('靠近边线，松一点方向。','warn',2,1.8);
+        }
+        return aim*(1-reduction);
+      }
+      function warnPillar(){
+        if(dashTimer>0||guardTime>0||invulnTimer>0||flightTime<dangerHintAt+2.25)return;
+        let near=null;
+        for(const e of entities){
+          if(e.type==='obelisk'&&!e.hit&&e!==lastDanger&&e.z<-17&&e.z>-65&&Math.abs(e.x-player.x)<1.62&&(!near||e.z>near.z))near=e;
+        }
+        if(near){lastDanger=near;dangerHintAt=flightTime;postNotice('前方有红柱，向旁边绕开。','warn',4,1.65);}
       }
 
       function spawnScenery() {
@@ -1573,7 +1638,7 @@
       }
 
       function resetGame() {
-        startPlan();runUnlocks=[];unlockQueue=[];unlockUntil=0;pairUntil=0;$('unlockToast').textContent='';$('unlockToast').hidden=true; keys.left=keys.right=false;pointerActive=false;activePointer=null;
+        startPlan();primaryNotice=null;intentAt=assistHintAt=dangerHintAt=-Infinity;lastDanger=null;banner.hidden=true;$('routeCue').textContent='';runUnlocks=[];unlockQueue=[];unlockUntil=0;pairUntil=0;$('unlockToast').textContent='';$('unlockToast').hidden=true; keys.left=keys.right=false;pointerActive=false;activePointer=null;
         clearTimeout(calloutTimeout);damageVig.style.opacity='0';warpVig.style.opacity='0';callout.style.opacity='0';
         curBiome=JSON.parse(JSON.stringify(mode==='mail'?NIGHT_PALETTE:BIOMES[0]));
         distance = 0;
@@ -1596,7 +1661,7 @@
         player.x = 0;
         player.vx = 0;
         player.bank = 0;
-        player.pitch = 0;
+        player.pitch = 0;player.yaw=0;
         trailL.length = 0;
         trailR.length = 0;
         entities = [];
@@ -1693,13 +1758,13 @@
 
       function togglePause() {
         if (state === 'playing') {
-          state = 'paused';clearInput();refreshScreen();
+          state = 'paused';clearInput();refreshScreen();paintNotice();
           if(windGain&&audioCtx)windGain.gain.setTargetAtTime(.008,audioCtx.currentTime,.12);
           pauseOverlay.classList.remove('fade-hidden');
           icoPause.classList.add('hidden');
           icoPlay.classList.remove('hidden');
         } else if (state === 'paused') {
-          state = 'playing';clearInput();refreshScreen();
+          state = 'playing';clearInput();refreshScreen();paintNotice();
           pauseOverlay.classList.add('fade-hidden');
           icoPause.classList.remove('hidden');
           icoPlay.classList.add('hidden');
@@ -1850,6 +1915,10 @@
       // ============================================================
       // SIMULATION STEP
       // ============================================================
+      function posePoint(m,x,y,z){
+        return [m[12]+m[0]*x+m[4]*y+m[8]*z,m[13]+m[1]*x+m[5]*y+m[9]*z,m[14]+m[2]*x+m[6]*y+m[10]*z];
+      }
+      function motionYaw(vx,forward){return clamp(-1.10*Math.atan2(vx,Math.max(36,forward)),-.40,.40);}
       function step(dt) {
         if (state === 'paused') return;
         time += dt;
@@ -1896,14 +1965,18 @@
             const steerCalm=steer!==0?steer*9:pointerActive?clamp((pointerTargetX-player.x)*4,-9,9):0;
             player.vx=lerp(player.vx,steerCalm,Math.min(1,dt*22));
           }else if (steer !== 0) {
-            player.vx = lerp(player.vx, steer * 21.5, Math.min(1, dt * 11));
+            player.vx = lerp(player.vx, assistSteer(steer*21.5), Math.min(1, dt * 11));
           } else if (pointerActive) {
             const err = pointerTargetX - player.x;
-            player.vx = lerp(player.vx, clamp(err * 5.2, -23, 23), Math.min(1, dt * 12));
+            player.vx = lerp(player.vx, assistSteer(clamp(err*5.2,-23,23)), Math.min(1, dt*12));
           } else {
-            player.vx = lerp(player.vx, 0, Math.min(1, dt * 9));
+            player.vx = lerp(player.vx, 0, Math.min(1, dt*(assistOn&&flightTime-intentAt<=.55?12.3:9)));
           }
+          const lastX=player.x;
           player.x = clamp(player.x + player.vx * dt, -TRACK_HALF, TRACK_HALF);
+          // Mesh nose is local -Z. Use the actually traversed tangent, so the
+          // nose no longer points against movement or keeps turning at a rail.
+          player.yaw=lerp(player.yaw,motionYaw((player.x-lastX)/dt,speed),1-Math.exp(-7.9*dt));
           player.bank = lerp(player.bank, -player.vx * 0.032, Math.min(1, dt * 10));
           player.pitch = lerp(player.pitch, dashTimer > 0 ? -0.10 : boostTimer > 0 ? -0.05 : 0, Math.min(1, dt * 7));
 
@@ -1923,6 +1996,7 @@
 
           // HUD updates
           if(flightTime >= nextHud) {
+          warnPillar();
           const mult = 1 + Math.min(9, Math.floor(combo / 3));
           scoreVal.textContent = Math.floor(score).toLocaleString();
           multBadge.textContent = `×${mult}`;
@@ -1939,7 +2013,7 @@
           player.vx = (autoX - player.x) * 3.5;
           player.x = autoX;
           player.bank = lerp(player.bank, -player.vx * 0.036, dt * 8);
-          player.pitch = Math.sin(time * 1.1) * 0.04;
+          player.pitch = Math.sin(time * 1.1) * 0.04;player.yaw=lerp(player.yaw,motionYaw(player.vx,speed),1-Math.exp(-7.9*dt));
           spawnTimer -= dt;
           if (spawnTimer <= 0) {
             entities.push({ type: 'gate', x: Math.sin(time * 0.7) * 3.8, y: 2.3, z: -220, hit: false });
@@ -1949,7 +2023,7 @@
         } else if (state === 'gameover') {
           speed = lerp(speed, 14, dt * 1.6);
           scroll += speed * dt;
-          player.bank = lerp(player.bank, 0.25 + Math.sin(time * 0.8) * 0.06, dt * 2);
+          player.bank = lerp(player.bank, 0.25 + Math.sin(time * 0.8) * 0.06, dt * 2);player.yaw=lerp(player.yaw,0,1-Math.exp(-5.1*dt));
           warpVig.style.opacity = '0';
         }
 
@@ -2030,7 +2104,7 @@
                 bell([[196,0],[330,.07]]);shake=Math.max(shake,.16);
                 burstParticles(player.x,player.y,.15,[.3,1.1,.83],20,12);
               } else if (invulnTimer <= 0) {
-                stats.hit++;shields--;
+                stats.hit++;shields--;postNotice('撞到红柱，护盾剩 '+shields+' 格。','warn',5,2.35);
                 combo = 0;
                 comboTimer = 0;
                 invulnTimer = 1.35;
@@ -2060,11 +2134,9 @@
         }
 
         // Wingtip contrails (shift past points backwards along +Z)
-        const cosB = Math.cos(player.bank), sinB = Math.sin(player.bank);
-        const wingSpan = 2.18;
-        const bobY = player.y + Math.sin(time * 3.1) * 0.14;
-        const lTip = [player.x - wingSpan * cosB, bobY - wingSpan * sinB + 0.12, 1.15];
-        const rTip = [player.x + wingSpan * cosB, bobY + wingSpan * sinB + 0.12, 1.15];
+        const bobY = player.y + Math.sin(time*3.1)*.14;
+        const pose=m4TRS(player.x,bobY,0,player.pitch,player.yaw,player.bank,.96,.96,.96);
+        const lTip=posePoint(pose,-2.18,.12,1.15),rTip=posePoint(pose,2.18,.12,1.15);
         for (const p of trailL) p[2] += speed * dt;
         for (const p of trailR) p[2] += speed * dt;
         trailL.unshift(lTip);
@@ -2296,16 +2368,17 @@
         const bobY = player.y + Math.sin(time * 3.1) * 0.14;
         const blink = invulnTimer > 0 && Math.floor(invulnTimer * 18) % 2 === 0;
         const hullEmit = dashTimer > 0 ? [0.85, 0.62, 0.22] : blink ? [0.85, 0.25, 0.32] : [0.08, 0.09, 0.14];
-        const gliderMat = m4TRS(player.x, bobY, 0, player.pitch, 0, player.bank, 0.96, 0.96, 0.96);
+        const gliderMat = m4TRS(player.x,bobY,0,player.pitch,player.yaw,player.bank,.96,.96,.96);
         drawMesh(meshes.glider, gliderMat, [0.92, 0.93, 0.96], hullEmit, 0.22, 0.68);
         drawMesh(meshes.canopy, gliderMat, [0.18, 0.36, 0.58], [0.22, 0.55, 0.85], 0.06, 0.96);
 
         // Twin thruster engine halos
         const thrScale = dashTimer > 0 ? 2.55 : boostTimer > 0 ? 1.85 : 1.25 + Math.sin(time * 28) * 0.14;
         const thrCol = dashTimer > 0 ? [1.2, 0.88, 0.38] : [0.42, 0.88, 1.25];
-        const cosB = Math.cos(player.bank), sinB = Math.sin(player.bank);
-        glowBillboards.push({ x: player.x - 0.28 * cosB, y: bobY - 0.28 * sinB + 0.06, z: 1.55, s: thrScale, r: thrCol[0], g: thrCol[1], b: thrCol[2], a: 0.92 });
-        glowBillboards.push({ x: player.x + 0.28 * cosB, y: bobY + 0.28 * sinB + 0.06, z: 1.55, s: thrScale, r: thrCol[0], g: thrCol[1], b: thrCol[2], a: 0.92 });
+        for(const side of [-1,1]){
+          const [x,y,z]=posePoint(gliderMat,side*.28,.06,1.55);
+          glowBillboards.push({x,y,z,s:thrScale,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.92});
+        }
 
         drawAbilityAroundShip(bobY,glowBillboards);
 
@@ -2410,7 +2483,7 @@
       // ============================================================
       // MAIN LOOP
       // ============================================================
-      bindLoadout();refreshScreen();setMuted(muted);
+      bindLoadout();paintAssist();$('assistTitle').addEventListener('click',toggleAssist);$('assistPause').addEventListener('click',toggleAssist);refreshScreen();setMuted(muted);
       let lastTs = performance.now(),accum=0;
       function loop(ts) {
         const elapsed=Math.max(0,(ts-lastTs)/1000);lastTs=ts;
