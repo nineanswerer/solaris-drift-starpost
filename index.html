@@ -129,6 +129,15 @@
 #routeCue,#skillCue,#callout{display:none!important}
 #flightNotice{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px auto 0;width:max-content;max-width:min(86vw,530px);min-height:34px;padding:6px 10px;border:1px solid #c9ddeb92;border-left:4px solid #bad7eb;border-radius:2px;background:#0b1b2bf5;color:#f5fbff;box-shadow:0 5px 14px #0005;font-size:clamp(13px,2.9vw,17px);font-weight:735;line-height:1.25;text-align:left;pointer-events:none}
 #flightNotice[hidden]{display:none}
+
+/* Flight choices are paired, persistent, high-contrast and never clickable. */
+#forkReadout[hidden]{display:none}
+#forkReadout{display:flex;justify-content:space-between;gap:8px;width:min(82vw,350px);margin:8px auto 0;pointer-events:none}
+.fork-option{flex:1;min-width:0;padding:6px 8px;border:1px solid currentColor;border-bottom:3px solid currentColor;background:#102130;color:#a8f3df;text-align:center;box-shadow:0 4px 12px #070c1690;line-height:1.15}
+.fork-option:last-child{color:#ffe08c}.fork-option b{display:block;font-size:clamp(13px,2vw,17px);white-space:nowrap}.fork-option small{display:block;margin-top:4px;font-size:clamp(10px,1.6vw,12px);font-weight:650;color:#e9f3fb;white-space:nowrap}
+@media(max-width:420px){#forkReadout{margin-top:6px}.fork-option{padding:5px 3px}}
+@media(max-height:435px){#forkReadout{margin-top:4px}.fork-option{padding-block:3px}.fork-option small{margin-top:2px}}
+
 #flightNotice .notice-symbol{flex:none;display:grid;place-items:center;width:22px;height:22px;border:1px solid currentColor;border-radius:2px;font-weight:850;font-size:13px;line-height:1}
 #flightNotice[data-kind=warn]{border-color:#f5bf61;color:#ffe5ab}
 #flightNotice[data-kind=good]{border-color:#7ed7c0;color:#cbfff0}
@@ -180,6 +189,10 @@
       </section>
     </div>
     <div id="flightNotice" role="status" aria-live="polite" aria-atomic="true" hidden><span class="notice-symbol" aria-hidden="true"></span><span class="notice-text"></span></div>
+    <div id="forkReadout" hidden>
+      <div class="fork-option"><b>← 维修</b><small>护罩就绪 · 跃迁 +15%</small></div>
+      <div class="fork-option"><b>特快 ×3 →</b><small>高速 · 红柱更多</small></div>
+    </div>
     <div id="routeCue" aria-hidden="true"></div>
     <section id="skillRack" aria-label="跃迁能量与技能冷却">
       <div id="skillCue" aria-hidden="true"></div>
@@ -1799,6 +1812,11 @@
       let calloutTimeout=null;
       const ASSIST_KEY='sd_flight_assist_v1';
       let assistOn=safeGet(ASSIST_KEY)!=='0',intentAt=-Infinity,assistHintAt=-Infinity,dangerHintAt=-Infinity,lastDanger=null,primaryNotice=null;
+      const forkReadout=$('forkReadout');
+      function upcomingForkCue(){
+        if(state!=='playing'||mode!=='mail')return -1;
+        return FORK_SEC.findIndex((t,i)=>!forks[i]&&t-flightTime>0&&t-flightTime<=4.2);
+      }
       const banner=$('flightNotice'),bannerText=banner.querySelector('.notice-text'),bannerIcon=banner.querySelector('.notice-symbol');
       function postNotice(text,kind='info',rank=2,span=1.85){
         if(state!=='playing'||!text)return;
@@ -1807,11 +1825,17 @@
         paintNotice();
       }
       function paintNotice(){
+        const forkCue=upcomingForkCue();
+        forkReadout.hidden=forkCue<0;
         if(state!=='playing'){banner.hidden=true;return}
         const fresh=dashTimer>0?{kind:'good',text:'跃迁中：红柱可以直接撞碎'}:primaryNotice&&primaryNotice.until>flightTime?primaryNotice:null;
         const plain=$('routeCue').textContent;
-        const kind=fresh?fresh.kind:plain.startsWith('空舱')?'warn':'info';
-        const text=fresh?fresh.text:plain;
+        const kind=(mode==='mail'&&flightTime>=73&&flightTime<77&&dashTimer<=0)?(dashEnergy>=1?'good':'warn'):fresh?fresh.kind:plain.startsWith('空舱')?'warn':'info';
+        const hazard=fresh?.kind==='warn';
+        const corridor=mode==='mail'&&flightTime>=73&&flightTime<77;
+        const text=corridor&&dashTimer<=0
+          ?(dashEnergy>=1?(matchMedia('(pointer:coarse)').matches?'点跃迁：破障　｜　右侧光带：绕行':'空格：跃迁破障　｜　右侧光带：绕行'):'沿右侧光带绕过红墙')
+          :forkCue>=0&&dashTimer<=0?(hazard?fresh.text:''):fresh?fresh.text:plain;
         banner.hidden=!text;
         if(text!==bannerText.textContent)bannerText.textContent=text;
         if(banner.dataset.kind!==kind){banner.dataset.kind=kind;bannerIcon.textContent=kind==='warn'?'!':kind==='good'?'✓':'›';}
@@ -2845,7 +2869,7 @@
         }
         function forkModel(e){
           for(const side of [-1,1]){
-            const x=side*4.6,c=side<0?[.58,1.05,.83]:mag,z=e.z;
+            const x=side*4.6,c=side<0?[.58,1.05,.83]:amber,z=e.z;
             // Rectangular checkpoint arches contrast with circular delivery gates.
             solid(x-2.2,2.2,z,.24,4.55,.38,steel,c);solid(x+2.2,2.2,z,.24,4.55,.38,steel,c);
             solid(x,4.45,z,4.65,.24,.45,steel,c);solid(x,5.35,z,2.35,1.55,.40,dark,[.01,.03,.03]);
@@ -2873,6 +2897,21 @@
           for(let j=0;j<6;j++)solid(0,.06,e.z+12+j*7,.4,.09,3,steel,amber);
         }
 
+        // Paint the two approach lanes before the 3D gate is close enough to identify.
+        const forkCue=upcomingForkCue();
+        if(forkCue>=0){
+          const remaining=Math.min(83,FORKS[forkCue]-world+5);
+          for(const side of [-1,1]){
+            const signal=side<0?[.18,.84,.68]:[1.02,.66,.20];
+            for(let d=10;d<remaining;d+=13){
+              const p=flightPoint(world+d,side*4.6,.071);
+              const dz=Math.min(11,remaining-d+1);
+              drawMesh(meshes.box,m4TRS(p[0],p[1],p[2],0,sectionYaw(world+d),0,.25,.06,dz),
+                [.12,.17,.20],signal,.65,.21);
+            }
+          }
+        }
+        const breakMint=[.21,1.0,.79],breakDark=[.065,.28,.30],breakGlow=[.12,.72,.59];
         for (const entity of entities) {
           const at=mode==='mail'&&state==='playing'&&entity.at!=null?entity.at:world-entity.z,point=flightPoint(at,entity.x,entity.y);
           const e={...entity,x:point[0],z:point[2],yaw:sectionYaw(at)};
@@ -2899,6 +2938,24 @@
           if(e.type==='red-wall'){
             if(e.hit)continue;
             const wx=Math.max(.45,e.radius*1.96),h=e.finalWall?5.35:4.45,red=[1.05,.22,.31];
+            const breakable=state==='playing'&&dashTimer>0&&entity.z<0;
+            if(breakable){
+              const depth=Math.min(1.22,wx), yaw=e.yaw;
+              drawMesh(meshes.box,m4TRS(e.x,h*.49,e.z,0,yaw,0,wx,h,depth),breakDark,breakGlow,.64,.19);
+              function face(x,y,w,ht,rot=0){
+                const z=depth*.5+.022;
+                drawMesh(meshes.box,m4TRS(e.x+x*Math.cos(yaw)+z*Math.sin(yaw),y,e.z-x*Math.sin(yaw)+z*Math.cos(yaw),0,yaw,rot,w,ht,.04),
+                  breakMint,[.20,.95,.73],.65,.15);
+              }
+              for(const x of [-wx*.45,wx*.45])face(x,h*.49,.11,h*.92);
+              for(const y of [.28,h-.33])face(0,y,wx*.88,.105);
+              const crack=[[-wx*.30,h*.79],[-wx*.06,h*.58],[-wx*.16,h*.47],[wx*.27,h*.21]];
+              for(let i=1;i<crack.length;i++){
+                const [ax,ay]=crack[i-1],[bx,by]=crack[i];
+                face((ax+bx)*.5,(ay+by)*.5,Math.hypot(bx-ax,by-ay),.14,Math.atan2(by-ay,bx-ax));
+              }
+              continue;
+            }
             drawMesh(meshes.box,m4TRS(e.x,h*.49,e.z,0,e.yaw,0,wx,h,Math.min(1.22,wx)),[.40,.07,.14],[.46,.09,.12],.36,.44);
             for(const y of [.5,h*.53,h-.36])
               drawMesh(meshes.box,m4TRS(e.x,y,e.z+.11,0,e.yaw,0,wx,.12,Math.min(1.24,wx)),red,[.85,.21,.26],.3,.34);
@@ -2918,6 +2975,12 @@
             glowBillboards.push({ x: e.x, y: py, z: e.z, s: 2.35, r: 1.0, g: 0.82, b: 0.36, a: 0.48 });
           } else if (e.type === 'obelisk') {
             const sc = e.scale || 1.0;
+            if(!e.hit&&state==='playing'&&dashTimer>0&&entity.z<0){
+              drawMesh(meshes.obelisk,m4TRS(e.x,0,e.z,0,.25+e.yaw,0,1.08,sc,1.08),breakDark,breakGlow,.61,.24);
+              drawMesh(meshes.box,m4TRS(e.x,.12,e.z,0,e.yaw,0,2.35,.16,2.35),breakMint,breakGlow,.52,.20);
+              lamp(e.x,4*sc,e.z,breakMint,2.10,.23);
+              continue;
+            }
             drawMesh(meshes.obelisk, m4TRS(e.x, 0, e.z, 0, 0.25+e.yaw, 0, 1.08, sc, 1.08), [0.18, 0.12, 0.22], [0.18, 0.03, 0.08], 0.28, 0.72);
             // Glowing warning collar at base + tip for instant readability
             drawMesh(meshes.box, m4TRS(e.x, 0.12, e.z, 0, 0, 0, 2.35, 0.16, 2.35), [0.95, 0.28, 0.40], [1.15, 0.22, 0.34], 0.25, 0.4);
@@ -2932,19 +2995,25 @@
         // Hero Glider. Visual pose never changes the collision coordinate.
         const pose=juShip(),bobY=pose.bob,gp=pose.gp,gliderMat=pose.mat;
         const blink=invulnTimer>0&&(reducedMotion||Math.floor(invulnTimer*18)%2===0);
-        const hullEmit=dashTimer>0?[.36,.95,1.15]:blink?[.54,.25,.3]:[.08,.09,.14];
-        drawMesh(meshes.glider,gliderMat,[.92,.93,.96],hullEmit,.22,.68);
-        drawMesh(meshes.canopy,gliderMat,[.18,.36,.58],[.22,.55,.85],.06,.96);
+        const hullEmit=dashTimer>0?[.042,.135,.17]:blink?[.27,.075,.095]:[.014,.027,.050];
+        if(state==='playing'||state==='paused'){
+          // A short, flat mark follows the actual hull centre, not wing tips or camera roll.
+          const mark=flightPoint(world,player.x,.041),hd=sectionYaw(world);
+          drawMesh(meshes.box,m4TRS(mark[0],mark[1],mark[2],0,hd+Math.PI/4,0,.86,.026,.86),
+            [.018,.033,.052],[0,0,0],.89,.03);
+        }
+        drawMesh(meshes.glider,gliderMat,[.13,.22,.31],hullEmit,.66,.12);
+        drawMesh(meshes.canopy,gliderMat,[.15,.33,.46],[.035,.11,.17],.37,.30);
 
         const flicker=reducedMotion?1:1+Math.sin(juiceClock*45)*.08;
         const thrCol=dashTimer>0?[.46,1.14,1.26]:[.48,.88,1.18];
         for(const side of [-1,1]){
           const [x,y,z]=posePoint(gliderMat,side*.28,.06,1.60);
-          glowBillboards.push({x,y,z,s:1.22*flicker,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.84});
+          glowBillboards.push({x,y,z,s:.84*flicker,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.62});
           // Successive smaller glow samples follow the actual aft axis, so length is distinct from width.
           for(let j=1;j<=5;j++){
             const f=j/5,[xx,yy,zz]=posePoint(gliderMat,side*.28,.06,1.59+f*JUI.engine*.87*flicker);
-            glowBillboards.push({x:xx,y:yy,z:zz,s:(1-.58*f)*.94,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.43*(1-f*.82)});
+            glowBillboards.push({x:xx,y:yy,z:zz,s:(1-.58*f)*.78,r:thrCol[0],g:thrCol[1],b:thrCol[2],a:.28*(1-f*.82)});
           }
         }
         if(jShards.length){
@@ -2955,7 +3024,7 @@
             const x=lerp(start[0],target[0],k),y=lerp(start[1],target[1],k),z=lerp(start[2],target[2],k);
             const sz=lerp(.70,.13,k);
             drawMesh(meshes.octa,m4TRS(x,y,z,juiceClock*9,juiceClock*14,0,sz,sz,sz),[.76,.58,.24],[1.30,.85,.23],.32,.45);
-            lamp(x,y,z,[1.05,.84,.26],sz*1.7,.52*(1-f*.63));
+            lamp(x,y,z,[1.05,.84,.26],sz*1.48,.44*(1-f*.86));
           }
         }
 
@@ -2964,7 +3033,7 @@
 
         // Dash energy shield halo around craft
         if (dashTimer > 0) {
-          glowBillboards.push({ x: gp[0], y: gp[1], z: gp[2], s: 5.2, r: 1.2, g: 0.88, b: 0.42, a: 0.36 });
+          glowBillboards.push({ x: gp[0], y: gp[1], z: gp[2], s: 3.4, r: 1.12, g: 0.88, b: 0.42, a: 0.17 });
         }
 
         // Particles added to glow batch
