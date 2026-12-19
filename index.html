@@ -1169,18 +1169,39 @@
           entities.push({...p,y:p.type==='prism'?1.5:2.25,z:world-p.at,rot:0,hit:false});
         }
       }
-      let bendNoted=false;
+      let bendNoted=false,endlessBendNoted=-1;
       // Shared course coordinate. Progress s is the same scheduler odometer.
       // Cross sections are normal to its tangent; signed offsets remain the
       // original lane coordinates used by rings, obstacles, steering and rails.
       const BEND_BEGIN=208,BEND_END=469,BEND_SHIFT=28;
+      // Endless uses a repeatable bounded pair of curves, separate from Starpost.
+      const ENDLESS_START=166,ENDLESS_SPAN=242,ENDLESS_PAIR=695,ENDLESS_SHIFT=20;
+      function endlessLeg(s){
+        const d=s-ENDLESS_START;
+        if(d<0)return null;
+        const cycle=Math.floor(d/ENDLESS_PAIR),p=d-cycle*ENDLESS_PAIR;
+        const left=p>=320;
+        return {n:cycle*2+(left?1:0),dir:left?-1:1,q:p-(left?320:0)};
+      }
+      const bendEase=u=>u*u*u*(10+u*(-15+6*u));
       function courseS(s){
-        if(mode!=='mail'||state==='title')return 0;
+        if(state==='title')return 0;
+        if(mode==='endless'){
+          const b=endlessLeg(s);
+          return b?ENDLESS_SHIFT*((b.dir<0?1:0)+b.dir*bendEase(clamp(b.q/ENDLESS_SPAN,0,1))):0;
+        }
         const u=clamp((s-BEND_BEGIN)/(BEND_END-BEND_BEGIN),0,1);
         return BEND_SHIFT*u*u*u*(10+u*(-15+6*u));
       }
       function slopeS(s){
-        if(mode!=='mail'||state==='title'||s<=BEND_BEGIN||s>=BEND_END)return 0;
+        if(state==='title')return 0;
+        if(mode==='endless'){
+          const b=endlessLeg(s);
+          if(!b||b.q>=ENDLESS_SPAN)return 0;
+          const u=b.q/ENDLESS_SPAN;
+          return b.dir*ENDLESS_SHIFT/ENDLESS_SPAN*30*u*u*(1-u)*(1-u);
+        }
+        if(s<=BEND_BEGIN||s>=BEND_END)return 0;
         const u=(s-BEND_BEGIN)/(BEND_END-BEND_BEGIN);
         return BEND_SHIFT/(BEND_END-BEND_BEGIN)*30*u*u*(1-u)*(1-u);
       }
@@ -1189,7 +1210,7 @@
         return [courseS(s)-origin+lane*n,y,world-s+lane*t*n];
       }
       function sectionYaw(s){return -Math.atan(slopeS(s));}
-      function hasBend(v=world){return mode==='mail'&&state!=='title'&&v<BEND_END+26&&v+239>BEND_BEGIN;}
+      function hasBend(v=world){return state!=='title'&&(mode==='endless'||(v<BEND_END+26&&v+239>BEND_BEGIN));}
 
       function radio(text,dur=2.3){
         receipt=text;receiptUntil=flightTime+dur;nextHud=0;
@@ -1661,7 +1682,7 @@
       }
 
       function resetGame() {
-        startPlan();bendNoted=false;primaryNotice=null;intentAt=assistHintAt=dangerHintAt=-Infinity;lastDanger=null;banner.hidden=true;$('routeCue').textContent='';runUnlocks=[];unlockQueue=[];unlockUntil=0;pairUntil=0;$('unlockToast').textContent='';$('unlockToast').hidden=true; keys.left=keys.right=false;pointerActive=false;activePointer=null;
+        startPlan();bendNoted=false;endlessBendNoted=-1;primaryNotice=null;intentAt=assistHintAt=dangerHintAt=-Infinity;lastDanger=null;banner.hidden=true;$('routeCue').textContent='';runUnlocks=[];unlockQueue=[];unlockUntil=0;pairUntil=0;$('unlockToast').textContent='';$('unlockToast').hidden=true; keys.left=keys.right=false;pointerActive=false;activePointer=null;
         clearTimeout(calloutTimeout);damageVig.style.opacity='0';warpVig.style.opacity='0';callout.style.opacity='0';
         curBiome=JSON.parse(JSON.stringify(mode==='mail'?NIGHT_PALETTE:BIOMES[0]));
         distance = 0;
@@ -1709,6 +1730,11 @@
         const lanes = [-4.9, 0, 4.9];
 
         // Choose curated artistic pattern for readability & rhythm
+        if(waveIdx<=3){
+          const x=[0,1.8,-1.8][waveIdx-1];
+          for(let k=0;k<3;k++)entities.push({type:'prism',x,y:1.5,z:zBase+k*8,hit:false,rot:k*.6});
+          return;
+        }
         const pattern = waveIdx % 5;
         if (pattern === 0) {
           // Boost Gate + Leading Prism Line
@@ -1962,6 +1988,13 @@
           if(mode==='mail'&&!bendNoted&&world>=107&&world<BEND_BEGIN+55){
             bendNoted=true;postNotice('前面右弯 → 跟着灯带转','info',2,3.0);
           }
+          if(mode==='endless'){
+            const b=endlessLeg(world+112);
+            if(b&&b.q<115&&b.n!==endlessBendNoted&&(!primaryNotice||primaryNotice.rank<3||primaryNotice.until<=flightTime)){
+              endlessBendNoted=b.n;
+              postNotice(b.dir>0?'前面右弯 → 跟着灯带转':'前面左弯 ← 跟着灯带转','info',2,2.8);
+            }
+          }
           score += speed * dt * 0.35 * (1 + Math.min(9, Math.floor(combo / 3)));
 
           if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
@@ -2004,7 +2037,7 @@
           // Holding a pointer intentionally selects a lane; allow its existing
           // follow controller to compensate part of the motion, never without touch.
           const intentional=assistOn&&pointerActive&&Math.abs(pointerTargetX-player.x)<3.2;
-          const mild=assistOn&&steer>0?.12:0;
+          const mild=assistOn&&(mode==='mail'?steer>0:steer*slope>0)?.12:0;
           const comp=intentional?.56:mild;
           const norm=Math.sqrt(1+slope*slope);
           player.x=clamp(player.x+(player.vx*dt-trackShift*(1-comp))*norm,-TRACK_HALF,TRACK_HALF);
@@ -2246,13 +2279,20 @@
           drawMesh(meshes.box,m4TRS(pos[0],pos[1],pos[2],0,sectionYaw(s),0,.125,.033,2.45),markDeck,[.26,.57,.57],.64,.1);
         }
         // Amber direction boards live on the rail, not in the player's path.
-        for(const s of [183,216,255,292,340,393,442]){
+        const boards=mode==='mail'?[183,216,255,292,340,393,442]:[];
+        if(mode==='endless')for(let j=Math.max(0,Math.floor((world-200-ENDLESS_START)/ENDLESS_PAIR));j<=Math.floor((world+160-ENDLESS_START)/ENDLESS_PAIR)+1;j++){
+          const a=ENDLESS_START+j*ENDLESS_PAIR;
+          for(const d of [-24,24,78,145,209])boards.push(a+d,a+320+d);
+        }
+        for(const s of boards){
           if(world-s>12||s-world>138)continue;
-          const x=flightPoint(s,-8.6,.99,origin),yaw=sectionYaw(s);
+          const b=mode==='endless'?endlessLeg(s+24):null,dir=b?b.dir:1;
+          const lane=-8.6*dir;
+          const x=flightPoint(s,lane,.99,origin),yaw=sectionYaw(s);
           drawMesh(meshes.box,m4TRS(x[0],x[1],x[2],0,yaw,0,1.25,.82,.16),[.12,.14,.23],[.022,.019,.025],.65,.2);
           for(const [ox,oy,angle] of [[-.07,.12,-.70],[-.07,-.12,.70]]){
-            const q=flightPoint(s-.10,-8.6+ox,.99+oy,origin);
-            drawMesh(meshes.box,m4TRS(q[0],q[1],q[2],0,yaw,angle,.29,.094,.034),[.97,.59,.22],[.95,.48,.13],.35,.34);
+            const q=flightPoint(s-.10,lane+ox*dir,.99+oy,origin);
+            drawMesh(meshes.box,m4TRS(q[0],q[1],q[2],0,yaw,angle*dir,.29,.094,.034),[.97,.59,.22],[.95,.48,.13],.35,.34);
           }
         }
       }
