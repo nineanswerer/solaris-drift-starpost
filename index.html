@@ -146,6 +146,13 @@
 #assistTitle[aria-pressed=true],#assistPause[aria-pressed=true]{border-color:#8fdccd;color:#ccfff1}#assistTitle{margin:6px 0 0}#assistPause{margin-top:10px;width:100%}
 @media(max-width:420px){#flightNotice{gap:6px;margin-top:7px;padding:5px 8px;min-height:32px;max-width:calc(100% - 10px)}#flightNotice .notice-symbol{width:19px;height:19px}}
 @media(max-height:435px){#flightNotice{margin-top:4px;padding-block:3px}}
+
+#beaconAssist[hidden],#resultCoaching[hidden]{display:none}
+#beaconAssist{box-sizing:border-box;width:max-content;max-width:min(90vw,420px);margin:7px auto 0;padding:6px 10px;border:1px solid #88e4d1;border-left:4px solid #88e4d1;background:#0b202bef;color:#c9fff2;line-height:1.35;text-align:center;box-shadow:0 3px 10px #0005;font-size:clamp(12px,1.6vw,15px);font-weight:750}
+#beaconAssist small{display:block;font-size:.84em;color:#d7e5ed;margin-top:2px}
+#guardBtn.repairPulse{border-color:#a9ffe1;box-shadow:inset 0 0 0 1px #a9ffe1,0 0 14px #62e9b5}
+#resultPips>.unreached{color:#bdcbd4;border-color:#526777;background:#10202c}
+#resultCoaching{border-left:2px solid #94f0e1;padding:5px 8px;margin:8px 0 0;color:#dfefe9;line-height:1.5}
 </style>
 
 </head>
@@ -189,7 +196,8 @@
       </section>
     </div>
     <div id="flightNotice" role="status" aria-live="polite" aria-atomic="true" hidden><span class="notice-symbol" aria-hidden="true"></span><span class="notice-text"></span></div>
-    <div id="forkReadout" hidden>
+    <div id="beaconAssist" hidden><span></span><small></small></div>
+        <div id="forkReadout" hidden>
       <div class="fork-option"><b>← 维修</b><small>护罩就绪 · 跃迁 +15%</small></div>
       <div class="fork-option"><b>特快 ×3 →</b><small>高速 · 红柱更多</small></div>
     </div>
@@ -286,7 +294,7 @@
     <section class="ticket result-ticket" aria-label="本次飞行结算">
       <div class="ticket-meta"><span>飞行档案 / 本次结算</span><b id="newBestTag" class="hidden">刷新纪录</b></div>
       <h2 id="resultHeading">航程结束</h2>
-      <p id="resultSub"></p>
+      <p id="resultSub"></p><p id="resultCoaching" hidden></p>
       <div id="resultPips" class="beacon-pips hidden" aria-label="航灯结算"><span>01</span><span>02</span><span>03</span></div>
       <div id="resultTraining" role="status" hidden></div>
       <div class="total"><span>飞行得分</span><strong id="finalScore">0</strong></div>
@@ -1147,7 +1155,7 @@
       let missionGraceUntil=0,missionClearUntil=0,missionSurge=0,missionSurgeKmh=0,missionCharged=false,missionFinalePlayed=false,missionOvertime=false;
       let mode='mail', world=0, route=[], cursor=0, lit=[], missed=[], forks=[], cargo=1,
           flightTime=0, nearMiss=0, expressUntil=0, repairUntil=0, docked=false, receipt='', receiptUntil=0,
-          nextHud=0, cleanHits=0, stats={};
+          nextHud=0, cleanHits=0, stats={}, deliveryAttempts=[], laneArrival=null;
       const $=id=>document.getElementById(id);
       function safeGet(k){try{return localStorage.getItem(k)}catch{return null}}
       function safeSet(k,v){try{localStorage.setItem(k,String(v))}catch{}}
@@ -1156,7 +1164,7 @@
         world=0;cursor=0;flightTime=0;nearMiss=0;expressUntil=0;repairUntil=0;docked=false;
         receipt='';receiptUntil=0;nextHud=0;cleanHits=0;cargo=1;
         lit=[false,false,false];missed=[false,false,false];forks=['','',''];
-        stats={passed:0,shattered:0,hit:0,choices:[]};
+        stats={passed:0,shattered:0,hit:0,choices:[]};deliveryAttempts=[[],[],[]];laneArrival=null;$('guardBtn').classList.remove('repairPulse');
         missionGraceUntil=missionClearUntil=missionSurge=missionSurgeKmh=0;
         missionCharged=missionFinalePlayed=missionOvertime=false;
         route=[];
@@ -1384,8 +1392,13 @@
       const bell=(notes)=>notes.forEach(([f,t])=>{if(!audioCtx||muted||!masterGain)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain(),n=audioCtx.currentTime+t;
         o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.13,n+.012);
         g.gain.exponentialRampToValueAtTime(.0001,n+.5);o.connect(g);g.connect(masterGain);o.start(n);o.stop(n+.52)});
+      function relayTolerance(station){return station===0?3.12:2.55;}
       function relay(e,dx){
-        if(dx>2.55||lit[e.station])return;
+        if(lit[e.station])return;
+        const reason=!cargo?'empty':dx>relayTolerance(e.station)?'aim':'lit';
+        deliveryAttempts[e.station].push({reason,attempt:e.attempt,time:flightTime});
+        if(reason==='aim'){nextHud=0;return;}
+        nextHud=0;
         if(!cargo){radio('空舱：沿金菱补芯，再试下一组双环');return;}
         applyResonance(e);creditNaturallyUsedRing();lit[e.station]=true; cargo=0;
         recordTraining('airbrake');if(lit.filter(Boolean).length>=2)recordTraining('sidestep');
@@ -1400,7 +1413,7 @@
       }
       function choose(e){
         const v=player.x < -2.2 ? 'repair' : player.x > 2.2 ? 'express':'main';
-        forks[e.branch]=v;stats.choices.push(v);if(v!=='main')recordTraining('stabilize');
+        forks[e.branch]=v;stats.choices.push(v);laneArrival={kind:v,time:flightTime};if(v!=='main')recordTraining('stabilize');
         if(v==='repair'){
           expressUntil=0;repairUntil=missionOdometer(FORK_END[e.branch]);
           shields=Math.min(3,shields+1);cargo=1;updateShieldUI();
@@ -1455,7 +1468,16 @@
         $('resultSub').textContent=mail?('投递 '+n+'/3 · '+(chosen||'尚未经过分岔')+' · '+Math.round(flightTime)+' 秒'):'擦过 '+nearMiss+' 座红柱 · 冲碎 '+stats.shattered+' 座 · '+Math.round(flightTime)+' 秒';
         $('resultRecordLabel').textContent=mail?'星邮最高分':'无尽最高分';
         $('resultPips').classList.toggle('hidden',!mail);
-        Array.from($('resultPips').children).forEach((a,i)=>{a.classList.toggle('lit',!!lit[i]);a.classList.toggle('missed',!lit[i]);a.textContent=STATIONS[i].name+' '+(lit[i]?'已点亮':'未投递')});
+        const status=STATIONS.map((_,i)=>lit[i]?'lit':deliveryAttempts[i].at(-1)?.reason??'unreached');
+        Array.from($('resultPips').children).forEach((a,i)=>{
+          const v=status[i];a.classList.toggle('lit',v==='lit');a.classList.toggle('missed',v==='empty'||v==='aim');a.classList.toggle('unreached',v==='unreached');
+          a.textContent=STATIONS[i].name+' '+({lit:'已点亮',empty:'错过 · 缺光芯',aim:'错过 · 未对准',unreached:'尚未抵达'}[v]);
+        });
+        const coaching=$('resultCoaching'), target=status.findIndex(v=>v!=='lit');
+        const recap='本局擦边 '+nearMiss+' 次 · 跃迁破障 '+stats.shattered+' 根';
+        const next=target<0?'':status[target]==='empty'?'下次先拾黄晶，再穿双环。':status[target]==='aim'?'下次跟着青色指向对准双环；错过还有两次补环。':'下一站 '+STATIONS[target].name+'：留意青环方向提示。';
+        coaching.hidden=!mail;coaching.textContent=mail?recap+(next?'。'+next:'。'):'';
+
         $('retryBtn').textContent=mail?'再飞这条航线':'再飞一次';
       }
 
@@ -1824,9 +1846,29 @@
         primaryNotice={text,kind,rank,until:flightTime+span};
         paintNotice();
       }
+
+      function paintDeliveryAssist(){
+        const panel=$('beaconAssist');
+        const active=state==='playing'&&mode==='mail';
+        $('guardBtn').classList.toggle('repairPulse',active&&laneArrival?.kind==='repair'&&flightTime-laneArrival.time<.78);
+        const i=active?STATIONS.findIndex((_,j)=>!lit[j]&&!missed[j]):-1, st=STATIONS[i];
+        const j=st?st.attempts.findIndex(at=>at>world):-1;
+        const eta=j<0?Infinity:Math.max(0,(st.attempts[j]-world)*.42/(Math.max(speed,1)*.42));
+        const show=!!st&&j>=0&&eta<=(j===0?(i===0?3.55:2.45):2.65)&&
+          (dashTimer<=0||flightTime>=76.7);
+        panel.hidden=!show;
+        if(!show)return false;
+        const delta=st.lanes[j]-player.x,dir=delta<-.65?'← 左移':delta>.65?'→ 右移':'↑ 保持航向';
+        const header=(j===0?(i===0?'第一站青环':st.name+'青环'):'补环 '+j+'/2')+' · '+dir+' · '+Math.ceil(eta*10)/10+' 秒';
+        const rule=cargo?'带着光芯穿环，不用按键':'空舱：先拾取环前黄晶';
+        if(panel.firstElementChild.textContent!==header)panel.firstElementChild.textContent=header;
+        if(panel.lastElementChild.textContent!==rule)panel.lastElementChild.textContent=rule;
+        return true;
+      }
       function paintNotice(){
         const forkCue=upcomingForkCue();
         forkReadout.hidden=forkCue<0;
+        const beaconCue=paintDeliveryAssist();
         if(state!=='playing'){banner.hidden=true;return}
         const fresh=dashTimer>0?{kind:'good',text:'跃迁中：红柱可以直接撞碎'}:primaryNotice&&primaryNotice.until>flightTime?primaryNotice:null;
         const plain=$('routeCue').textContent;
@@ -1836,7 +1878,7 @@
         const text=corridor&&dashTimer<=0
           ?(dashEnergy>=1?(matchMedia('(pointer:coarse)').matches?'点跃迁：破障　｜　右侧光带：绕行':'空格：跃迁破障　｜　右侧光带：绕行'):'沿右侧光带绕过红墙')
           :forkCue>=0&&dashTimer<=0?(hazard?fresh.text:''):fresh?fresh.text:plain;
-        banner.hidden=!text;
+        banner.hidden=!text||(beaconCue&&dashTimer<=0&&!corridor&&fresh?.kind!=='warn'&&fresh?.kind!=='good');
         if(text!==bannerText.textContent)bannerText.textContent=text;
         if(banner.dataset.kind!==kind){banner.dataset.kind=kind;bannerIcon.textContent=kind==='warn'?'!':kind==='good'?'✓':'›';}
       }
@@ -2676,20 +2718,21 @@
       }
       function juDrawFlash(){
         const travel=clamp((speed-56)/55,0,1),warp=JUI.warp,run=state==='playing',reduce=jReduce.matches;
+        const expressPulse=run&&laneArrival?.kind==='express'?clamp(1-(flightTime-laneArrival.time)/.82,0,1):0;
         if((!run||travel<.08)&&JUI.hasFlash<=0&&JUI.vignette<=0&&!warp)return;
         gl.disable(gl.DEPTH_TEST);
         gl.uniformMatrix4fv(glowU.uProj,false,juIdentity);gl.uniformMatrix4fv(glowU.uView,false,juIdentity);
-        if(run&&!reduce&&(travel>.08||warp)){
+        if(run&&!reduce&&(travel>.08||warp||expressPulse>0)){
           for(let i=0;i<jAirCount;i++){
             const [x,y,seed,variant]=jAir[i],k=i*6,j=i*8,a=(seed+juiceClock*(.18+travel*.72+(warp?.9:0)))%1;
             const scale=1/Math.max(Math.abs(x),Math.abs(y));
-            const r=.70+a*.34+variant*.055,len=.022+travel*.14+(warp?.13:0);
+            const r=.70+a*.34+variant*.055,len=.022+travel*.14+(warp?.13:0)+expressPulse*.075;
             const tail=Math.min(1.13,r+len),head=Math.max(.68,r-len*.25);
             jEdgePos[k]=x*scale*head;jEdgePos[k+1]=y*scale*head;jEdgePos[k+2]=0;
             jEdgePos[k+3]=x*scale*tail;jEdgePos[k+4]=y*scale*tail;jEdgePos[k+5]=0;
-            const tint=warp?(i%3===0?[1,.76,.32]:[.23,1.05,1.18]):[.78,.84,.94];
+            const tint=warp?(i%3===0?[1,.76,.32]:[.23,1.05,1.18]):[lerp(.78,1.2,expressPulse),lerp(.84,.77,expressPulse),lerp(.94,.32,expressPulse)];
             jEdgeCol[j]=jEdgeCol[j+4]=tint[0];jEdgeCol[j+1]=jEdgeCol[j+5]=tint[1];jEdgeCol[j+2]=jEdgeCol[j+6]=tint[2];
-            jEdgeCol[j+3]=0;jEdgeCol[j+7]=Math.sin(Math.PI*a)*(.07+travel*.29+(warp?.21:0));
+            jEdgeCol[j+3]=0;jEdgeCol[j+7]=Math.sin(Math.PI*a)*(.07+travel*.29+(warp?.21:0)+expressPulse*.26);
           }
           juGlowRaw(jEdgePos,jEdgeUv,jEdgeCol,1,jAirCount*2,gl.LINES);
         }
@@ -3034,6 +3077,18 @@
 
         const auraStart=glowBillboards.length;drawAbilityAroundShip(bobY,glowBillboards);
         for(let i=auraStart;i<glowBillboards.length;i++){glowBillboards[i].x+=gp[0]-player.x;glowBillboards[i].z+=gp[2];}
+
+        if(state==='playing'&&laneArrival?.kind==='repair'){
+          const age=(flightTime-laneArrival.time)/.70;
+          if(age<1){
+            const k=reducedMotion?.98:lerp(.65,1.28,age);
+            const alpha=(1-age)*.8;
+            gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+            drawMesh(meshes.torus,m4TRS(gp[0],gp[1]-.55,gp[2],Math.PI/2,0,0,k,k,.10),
+              [.12,.62,.43],[.12,1.0,.58],.42,.16,alpha);
+            gl.depthMask(true);gl.disable(gl.BLEND);
+          }
+        }
 
         // Dash energy shield halo around craft
         if (dashTimer > 0) {
